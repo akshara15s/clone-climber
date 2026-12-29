@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 23",
-    subtitle: "LEVEL 4: THE FINAL REFLECTION",
+    phase: "PHASE 24",
+    subtitle: "LEVEL 4 CLONE PUZZLES READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -530,7 +530,19 @@
         w: 21,
         h: 21,
         linkedPlatformId: "l4-shift-top",
-        holdDuration: 7.0,
+        holdDuration: 10.0,
+      }),
+      Object.freeze({
+        id: "plate-4c",
+        kind: "switch",
+        sequenceOrder: 3,
+        requiresId: "switch-4b",
+        x: 540,
+        y: 204,
+        w: 21,
+        h: 21,
+        linkedPlatformId: "l4-shift-top",
+        holdDuration: 12.0,
       }),
     ]),
     decorations: Object.freeze({
@@ -1336,8 +1348,10 @@
 
     const needsShift = WorldManager.currentLevelNumber === 2;
     const isLevel3 = WorldManager.currentLevelNumber === 3;
+    const isLevel4 = WorldManager.currentLevelNumber === 4;
     const s3b = isLevel3 ? WorldManager.interactableStates.get("switch-3b") : null;
-    const seqOk = !isLevel3 || Boolean(s3b && s3b.active);
+    const p4c = isLevel4 ? WorldManager.interactableStates.get("plate-4c") : null;
+    const seqOk = (!isLevel3 || Boolean(s3b && s3b.active)) && (!isLevel4 || Boolean(p4c && p4c.active));
 
     if (
       !WorldManager.levelComplete &&
