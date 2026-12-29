@@ -1368,12 +1368,17 @@
     // Spawn temporary clone on C press (only one active clone at a time)
     if (InputManager.clonePressedThisFrame && WorldManager.clones.length === 0) {
       const sequence = MovementRecorder.createReplaySequence();
-      if (sequence.frameCount > 0) {
+      if (sequence.frameCount > 1 && sequence.duration > 0.05) {
         AudioSystem.playClone();
         spawnFxBurst(player.x + player.w * 0.5, player.y + player.h * 0.5, "#38bdf8", 10);
+        showPopup("CLONE CREATED!", "#7dd3fc");
         const first = sequence.frames[0];
+        const tooClose = Math.abs(first.x - player.x) < 12 && Math.abs(first.y - player.y) < 12;
+        const spawnX = tooClose
+          ? Math.max(0, Math.min(CONFIG.canvasWidth - PLAYER_CONFIG.width, first.x - player.facing * 28))
+          : first.x;
         WorldManager.clones.push({
-          x: first.x,
+          x: spawnX,
           y: first.y,
           w: PLAYER_CONFIG.width,
           h: PLAYER_CONFIG.height,
@@ -1383,6 +1388,7 @@
           onGround: first.onGround,
           animState: first.animState,
           animTimer: 0,
+          landingTimer: 0,
           elapsed: 0,
           frameIndex: 0,
           sequence,
