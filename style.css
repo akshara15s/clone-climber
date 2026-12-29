@@ -1,14 +1,14 @@
 /* ==========================================================================
-   Clone Climber G0034 — Phase 01 Stylesheet
-   Clean centered presentation preserving the 960x540 (16:9) HTML5 Canvas.
+   Clone Climber G0034 — Phase 02 Stylesheet
+   Centered 960x540 (16:9) HTML5 Canvas with crisp pixel-art rendering.
    ========================================================================== */
 
 :root {
-  --bg-outer: #090d14;
-  --bg-radial: #131c2b;
-  --frame-border: rgba(110, 231, 255, 0.22);
-  --frame-glow: rgba(56, 189, 248, 0.14);
-  --text-muted: #7c8da6;
+  --bg-outer: #0d1b2a;
+  --bg-radial: #1b3650;
+  --frame-border: rgba(125, 211, 252, 0.35);
+  --frame-glow: rgba(56, 189, 248, 0.2);
+  --text-muted: #94a3b8;
 }
 
 *,
@@ -62,5 +62,9 @@ body {
   aspect-ratio: 16 / 9;
   max-height: calc(100vh - 32px);
   object-fit: contain;
-  background-color: #0b111b;
+  background-color: #2b7de9;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }

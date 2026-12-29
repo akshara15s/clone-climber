@@ -1,11 +1,13 @@
 /* ==========================================================================
-   Clone Climber G0034 — Phase 01 Core Engine Bootstrap
+   Clone Climber G0034 — Phase 02 Environment & Level Layout
    --------------------------------------------------------------------------
-   Scope (Phase 01 only):
-     - Initialize 960x540 HTML5 Canvas rendering context
-     - Initialize fixed-timestep requestAnimationFrame game loop
-     - Render atmospheric blueprint backdrop and live title screen
-     - Establish clean, extensible module placeholders for future phases
+   Scope (Phase 02 only):
+     - Preserve Phase 01 core engine, 960x540 canvas & fixed-timestep loop
+     - Render colorful, pixel-art-inspired sky background (PX = 3 virtual grid)
+     - Build a single-screen level layout with ground & floating platforms
+     - Add layered decorative scenery (clouds, mountains, hills, trees,
+       bushes, flowers, mushrooms, signpost, crates, vines, water, summit arch)
+     - No player physics, input movement, collisions, or clone mechanics yet
    ========================================================================== */
 
 (function () {
@@ -14,32 +16,104 @@
   // ------------------------------------------------------------------------
   // 1. CONFIGURATION
   // ------------------------------------------------------------------------
+  const PX = 3; // Virtual pixel scale: 960x540 canvas = 320x180 pixel art grid
+
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 01",
-    subtitle: "CORE ENGINE & CANVAS INITIALIZED",
+    phase: "PHASE 02",
+    subtitle: "PIXEL ENVIRONMENT READY",
     canvasWidth: 960,
     canvasHeight: 540,
+    pixelScale: PX,
     fixedDelta: 1 / 60,
     maxDelta: 0.05,
-    gridSize: 40,
-    ambientParticleCount: 28,
+    ambientParticleCount: 22,
     palette: Object.freeze({
-      bgTop: "#0a101a",
-      bgMid: "#0f1826",
-      bgBottom: "#080d16",
-      gridMinor: "rgba(125, 211, 252, 0.045)",
-      gridMajor: "rgba(125, 211, 252, 0.095)",
-      shaftGlow: "rgba(56, 189, 248, 0.06)",
-      accentCyan: "#38bdf8",
-      accentTeal: "#2dd4bf",
-      accentAmber: "#f59e0b",
-      titlePrimary: "#f1f5f9",
-      titleShadow: "rgba(56, 189, 248, 0.28)",
-      textSecondary: "#94a3b8",
-      textDim: "#64748b",
-      frameRule: "rgba(148, 163, 184, 0.24)",
+      // Daylight stepped sky bands
+      skyBands: Object.freeze([
+        "#2b7de9",
+        "#3b96f0",
+        "#55aff8",
+        "#78c8ff",
+        "#9edeff",
+        "#c6efff",
+        "#e2f8ff",
+      ]),
+      sunCore: "#fff9cc",
+      sunMid: "#ffe36e",
+      sunHalo: "rgba(255, 232, 128, 0.35)",
+
+      // Clouds
+      cloudLight: "#ffffff",
+      cloudMid: "#eef8ff",
+      cloudShade: "#c4e2f7",
+
+      // Distant parallax scenery
+      mountainFar: "#7ca8d8",
+      mountainLight: "#9ec4eb",
+      mountainSnow: "#eef7ff",
+      hillMid: "#4ca38c",
+      hillLight: "#6fc4a5",
+      hillShade: "#357f70",
+      treelineFar: "#2d7c5b",
+      treelineLight: "#429d74",
+
+      // Playable terrain (high contrast vs background)
+      outlineDark: "#241921",
+      grassHighlight: "#6be85a",
+      grassMain: "#38c149",
+      grassMid: "#24963e",
+      grassShade: "#186b32",
+      dirtLight: "#ad734a",
+      dirtMain: "#8c5736",
+      dirtDark: "#6a3e28",
+      dirtDeep: "#4d2b1d",
+      rockLight: "#9aa0a8",
+      rockMain: "#747b85",
+      rockDark: "#515761",
+
+      // Summit carved stone accents
+      ruinLight: "#e2edf8",
+      ruinMain: "#b0c4d9",
+      ruinShade: "#7088a3",
+      ruinDark: "#3e5269",
+      goldLight: "#fde68a",
+      goldMain: "#f59e0b",
+      goldDark: "#b45309",
+      runeGlow: "#38bdf8",
+      runeBright: "#aef0ff",
+
+      // Water basins
+      waterFoam: "#b8fbff",
+      waterTop: "#33d1e6",
+      waterMid: "#149bb8",
+      waterDeep: "#0b6e8a",
+
+      // Decorative foliage & props
+      pineLight: "#44c25e",
+      pineMain: "#249448",
+      pineDark: "#166636",
+      trunkLight: "#8a5a3a",
+      trunkDark: "#593622",
+      woodLight: "#d49a60",
+      woodMain: "#b0723e",
+      woodDark: "#7a4a27",
+      bushLight: "#5ed658",
+      bushMain: "#2ea846",
+      bushDark: "#1c7336",
+      berryRed: "#ff4d6d",
+      flowerYellow: "#ffd43b",
+      flowerWhite: "#ffffff",
+      flowerCoral: "#ff6b6b",
+      vineLight: "#4ed15f",
+      vineDark: "#21873c",
+
+      // UI / Title accents
+      uiBg: "rgba(18, 28, 45, 0.78)",
+      uiBorder: "#7dd3fc",
+      uiText: "#f8fafc",
+      uiSub: "#bae6fd",
       statusOnline: "#34d399",
     }),
   });
@@ -49,8 +123,9 @@
   // ------------------------------------------------------------------------
   const GameState = Object.freeze({
     BOOT: "BOOT",
-    TITLE: "TITLE",
+    LEVEL_PREVIEW: "LEVEL_PREVIEW",
     // Reserved for future phases:
+    // TITLE: "TITLE",
     // PLAYING: "PLAYING",
     // PAUSED: "PAUSED",
     // STAGE_CLEAR: "STAGE_CLEAR",
@@ -58,31 +133,123 @@
   });
 
   // ------------------------------------------------------------------------
-  // 3. FUTURE PHASE MODULE PLACEHOLDERS
+  // 3. SINGLE-SCREEN LEVEL DEFINITION (All coords snapped to PX = 3)
+  // ------------------------------------------------------------------------
+  const LEVEL_01 = Object.freeze({
+    id: "STAGE_01_MEADOW_ASCENT",
+    name: "SUNLIT TERRACE",
+    spawnHint: Object.freeze({ x: 114, y: 480 }),
+    goalHint: Object.freeze({ x: 480, y: 174 }),
+    // Solid ground and floating platforms preserved for Phase 03 collision.
+    platforms: Object.freeze([
+      // Ground tier (y = 480..540) with two jumpable 60px water gaps
+      Object.freeze({ id: "ground-left", x: 0, y: 480, w: 270, h: 60, kind: "ground" }),
+      Object.freeze({ id: "ground-center", x: 330, y: 480, w: 300, h: 60, kind: "ground" }),
+      Object.freeze({ id: "ground-right", x: 690, y: 480, w: 270, h: 60, kind: "ground" }),
+
+      // Lower floating tier (reachable from ground: Δy = 84–93px)
+      Object.freeze({ id: "float-low-left", x: 165, y: 396, w: 120, h: 24, kind: "floating", vines: [18, 96] }),
+      Object.freeze({ id: "float-low-center", x: 405, y: 387, w: 150, h: 24, kind: "floating", vines: [30, 120] }),
+      Object.freeze({ id: "float-low-right", x: 675, y: 396, w: 120, h: 24, kind: "floating", vines: [24, 90] }),
+
+      // Mid floating tier (reachable from lower tier: Δy = 81–96px)
+      Object.freeze({ id: "float-mid-left", x: 54, y: 312, w: 144, h: 24, kind: "floating", vines: [24, 114] }),
+      Object.freeze({ id: "float-mid-center", x: 294, y: 300, w: 120, h: 24, kind: "floating", vines: [48] }),
+      Object.freeze({ id: "float-mid-right", x: 558, y: 306, w: 144, h: 24, kind: "floating", vines: [30, 108] }),
+      Object.freeze({ id: "float-mid-far-right", x: 786, y: 312, w: 126, h: 24, kind: "floating", vines: [66] }),
+
+      // Upper floating tier (reachable from mid tier: Δy = 72–84px)
+      Object.freeze({ id: "float-high-left", x: 192, y: 228, w: 144, h: 24, kind: "floating", vines: [24, 111] }),
+      Object.freeze({ id: "float-high-right", x: 624, y: 228, w: 144, h: 24, kind: "floating", vines: [33, 117] }),
+
+      // Summit terrace (top-center landmark: Δy = 54px from upper tier)
+      Object.freeze({ id: "summit-terrace", x: 390, y: 174, w: 180, h: 27, kind: "summit" }),
+    ]),
+    waterBasins: Object.freeze([
+      Object.freeze({ x: 270, y: 504, w: 60, h: 36 }),
+      Object.freeze({ x: 630, y: 504, w: 60, h: 36 }),
+    ]),
+    decorations: Object.freeze({
+      trees: Object.freeze([
+        { x: 45, y: 480, scale: 2 },
+        { x: 873, y: 480, scale: 2 },
+        { x: 759, y: 480, scale: 1 },
+        { x: 93, y: 312, scale: 1 },
+      ]),
+      bushes: Object.freeze([
+        { x: 168, y: 480, w: 48, berries: true },
+        { x: 360, y: 480, w: 60, berries: true },
+        { x: 546, y: 480, w: 42, berries: false },
+        { x: 786, y: 480, w: 54, berries: true },
+        { x: 636, y: 306, w: 36, berries: false },
+        { x: 213, y: 228, w: 36, berries: true },
+      ]),
+      flowers: Object.freeze([
+        { x: 21, y: 480, color: "yellow" },
+        { x: 141, y: 480, color: "white" },
+        { x: 234, y: 480, color: "coral" },
+        { x: 432, y: 480, color: "white" },
+        { x: 456, y: 480, color: "yellow" },
+        { x: 519, y: 480, color: "coral" },
+        { x: 912, y: 480, color: "yellow" },
+        { x: 849, y: 480, color: "white" },
+        { x: 936, y: 480, color: "coral" },
+        { x: 216, y: 396, color: "yellow" },
+        { x: 492, y: 387, color: "white" },
+        { x: 735, y: 396, color: "coral" },
+        { x: 165, y: 312, color: "white" },
+        { x: 342, y: 300, color: "yellow" },
+        { x: 852, y: 312, color: "coral" },
+        { x: 294, y: 228, color: "yellow" },
+        { x: 696, y: 228, color: "white" },
+      ]),
+      mushrooms: Object.freeze([
+        { x: 480, y: 480 },
+        { x: 591, y: 480 },
+        { x: 444, y: 387 },
+        { x: 651, y: 228 },
+      ]),
+      signposts: Object.freeze([{ x: 111, y: 480 }]),
+      crates: Object.freeze([
+        { x: 702, y: 480, size: 24 },
+        { x: 726, y: 480, size: 18 },
+      ]),
+      ruinPillars: Object.freeze([
+        { x: 405, y: 480, h: 36 },
+        { x: 525, y: 480, h: 27 },
+      ]),
+      tufts: Object.freeze([
+        24, 90, 150, 210, 252, 345, 417, 468, 570, 612, 774, 840, 906,
+      ]),
+    }),
+  });
+
+  // ------------------------------------------------------------------------
+  // 4. FUTURE PHASE MODULE PLACEHOLDERS
   // ------------------------------------------------------------------------
   const AssetManager = {
     basePath: "./assets/",
     images: new Map(),
     audio: new Map(),
     ready: true,
-    // Phase 02+: load sprite sheets, tilesets, and SFX from assets/.
+    // Phase 03+: load sprite sheets, tilesets, and SFX from assets/.
   };
 
   const InputManager = {
     keys: new Set(),
-    // Phase 02+: bind keyboard/gamepad listeners for player & clone controls.
+    // Phase 03+: bind keyboard/gamepad listeners for player & clone controls.
   };
 
   const WorldManager = {
-    currentLevel: null,
+    currentLevel: LEVEL_01,
     entities: [],
     clones: [],
     camera: { x: 0, y: 0 },
-    // Phase 02+: manage platforms, hazards, player entity, and clone ghosts.
+    // Phase 03+: player entity, physics, collision resolution, clone ghosts.
   };
 
   // ------------------------------------------------------------------------
-  // 4. ENGINE STATE
+  // 5. ENGINE STATE
   // ------------------------------------------------------------------------
   const engine = {
     canvas: null,
@@ -97,11 +264,43 @@
     fps: 60,
     fpsTimer: 0,
     fpsFrames: 0,
+    clouds: [],
+    birds: [],
     particles: [],
   };
 
   // ------------------------------------------------------------------------
-  // 5. INITIALIZATION HELPERS
+  // 6. PIXEL DRAWING PRIMITIVES
+  // ------------------------------------------------------------------------
+  function snap(value) {
+    return Math.round(value / PX) * PX;
+  }
+
+  function pxRect(ctx, x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  function drawPixelText(ctx, text, x, y, size, color, shadowColor = "#1b2838", align = "center") {
+    ctx.save();
+    ctx.font = `800 ${size}px "Consolas", "Courier New", monospace`;
+    ctx.textAlign = align;
+    ctx.textBaseline = "middle";
+    const sx = Math.round(x);
+    const sy = Math.round(y);
+    ctx.fillStyle = shadowColor;
+    ctx.fillText(text, sx + 2, sy + 2);
+    ctx.fillText(text, sx - 1, sy);
+    ctx.fillText(text, sx + 1, sy);
+    ctx.fillText(text, sx, sy - 1);
+    ctx.fillText(text, sx, sy + 1);
+    ctx.fillStyle = color;
+    ctx.fillText(text, sx, sy);
+    ctx.restore();
+  }
+
+  // ------------------------------------------------------------------------
+  // 7. INITIALIZATION HELPERS
   // ------------------------------------------------------------------------
   function initCanvas() {
     const canvas = document.getElementById("gameCanvas");
@@ -117,21 +316,38 @@
       throw new Error("Unable to initialize 2D rendering context.");
     }
 
-    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingEnabled = false;
     engine.canvas = canvas;
     engine.ctx = ctx;
   }
 
+  function initClouds() {
+    engine.clouds = [
+      { x: 60, y: 69, scale: 1.0, speed: 6, variant: 0 },
+      { x: 246, y: 120, scale: 0.75, speed: 4.5, variant: 1 },
+      { x: 540, y: 105, scale: 0.85, speed: 5.2, variant: 0 },
+      { x: 750, y: 144, scale: 1.0, speed: 6.5, variant: 1 },
+      { x: 900, y: 54, scale: 0.75, speed: 4, variant: 0 },
+    ];
+  }
+
+  function initBirds() {
+    engine.birds = [
+      { x: 180, y: 162, speed: 18, phase: 0 },
+      { x: 204, y: 153, speed: 18, phase: 1.1 },
+      { x: 720, y: 189, speed: 14, phase: 2.4 },
+    ];
+  }
+
   function createAmbientParticle(randomY = true) {
     return {
-      x: Math.random() * CONFIG.canvasWidth,
-      y: randomY ? Math.random() * CONFIG.canvasHeight : CONFIG.canvasHeight + 12,
-      radius: 1 + Math.random() * 1.8,
-      speedY: 10 + Math.random() * 20,
+      x: snap(Math.random() * CONFIG.canvasWidth),
+      y: randomY ? Math.random() * (CONFIG.canvasHeight - 60) : CONFIG.canvasHeight - 54,
+      size: Math.random() > 0.45 ? PX : PX * 2,
+      speedY: 7 + Math.random() * 12,
       driftPhase: Math.random() * Math.PI * 2,
-      driftAmp: 6 + Math.random() * 14,
-      alpha: 0.14 + Math.random() * 0.34,
-      hue: Math.random() > 0.35 ? "cyan" : "teal",
+      driftAmp: 9 + Math.random() * 12,
+      tint: Math.random() > 0.4 ? "rgba(255, 250, 196, 0.72)" : "rgba(174, 240, 255, 0.65)",
     };
   }
 
@@ -143,292 +359,554 @@
   }
 
   // ------------------------------------------------------------------------
-  // 6. UPDATE PIPELINE (Fixed Timestep)
+  // 8. UPDATE PIPELINE (Ambient environment animation only — Phase 02)
   // ------------------------------------------------------------------------
   function update(dt) {
     engine.elapsedTime += dt;
 
-    // Subtle upward motes to give visual feedback that the loop is alive.
+    for (const c of engine.clouds) {
+      c.x += c.speed * dt;
+      if (c.x > CONFIG.canvasWidth + 96) {
+        c.x = -120;
+      }
+    }
+
+    for (const b of engine.birds) {
+      b.x += b.speed * dt;
+      if (b.x > CONFIG.canvasWidth + 30) {
+        b.x = -30;
+      }
+    }
+
     for (let i = 0; i < engine.particles.length; i += 1) {
       const p = engine.particles[i];
       p.y -= p.speedY * dt;
-      if (p.y < -16) {
+      if (p.y < 18) {
         engine.particles[i] = createAmbientParticle(false);
       }
     }
 
-    // Future phases will dispatch state-specific update logic here:
+    // Future phases will dispatch gameplay updates here:
     // if (engine.state === GameState.PLAYING) { updateWorld(dt); }
   }
 
   // ------------------------------------------------------------------------
-  // 7. RENDERING SYSTEM
+  // 9. SKY & PARALLAX SCENERY RENDERERS
   // ------------------------------------------------------------------------
-  function clearAndDrawBackdrop(ctx) {
+  function renderSky(ctx) {
     const { canvasWidth: w, canvasHeight: h, palette } = CONFIG;
+    const bands = palette.skyBands;
+    const bandHeights = [72, 72, 78, 84, 78, 78, h - 462];
 
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-    bgGrad.addColorStop(0, palette.bgTop);
-    bgGrad.addColorStop(0.52, palette.bgMid);
-    bgGrad.addColorStop(1, palette.bgBottom);
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, w, h);
+    let curY = 0;
+    for (let i = 0; i < bands.length; i += 1) {
+      pxRect(ctx, 0, curY, w, bandHeights[i], bands[i]);
+      // Subtle pixel checkerboard dither seam between sky bands
+      if (i < bands.length - 1) {
+        const seamY = curY + bandHeights[i] - PX;
+        ctx.fillStyle = bands[i + 1];
+        for (let x = 0; x < w; x += PX * 4) {
+          ctx.fillRect(x, seamY, PX * 2, PX);
+        }
+      }
+      curY += bandHeights[i];
+    }
 
-    // Subtle vertical climbing-shaft highlight behind the title.
-    const shaftGrad = ctx.createRadialGradient(w * 0.5, h * 0.45, 24, w * 0.5, h * 0.45, 360);
-    shaftGrad.addColorStop(0, "rgba(56, 189, 248, 0.11)");
-    shaftGrad.addColorStop(0.55, "rgba(45, 212, 191, 0.035)");
-    shaftGrad.addColorStop(1, "rgba(10, 16, 26, 0)");
-    ctx.fillStyle = shaftGrad;
-    ctx.fillRect(0, 0, w, h);
+    // Pixel-stepped sun in upper right sky
+    const sunX = 834;
+    const sunY = 93;
+    const pulse = Math.sin(engine.elapsedTime * 2) > 0.2 ? PX : 0;
+
+    // Outer glow halo (stepped square pixel rings)
+    pxRect(ctx, sunX - 36 - pulse, sunY - 36 - pulse, 72 + pulse * 2, 72 + pulse * 2, "rgba(255, 240, 150, 0.22)");
+    pxRect(ctx, sunX - 27, sunY - 27, 54, 54, palette.sunHalo);
+
+    // Sun body (pixel circle)
+    pxRect(ctx, sunX - 18, sunY - 24, 36, 48, palette.sunMid);
+    pxRect(ctx, sunX - 24, sunY - 18, 48, 36, palette.sunMid);
+    pxRect(ctx, sunX - 12, sunY - 18, 24, 36, palette.sunCore);
+    pxRect(ctx, sunX - 18, sunY - 12, 36, 24, palette.sunCore);
+    // Highlight glint
+    pxRect(ctx, sunX - 12, sunY - 12, 9, 6, "#ffffff");
   }
 
-  function renderBlueprintGrid(ctx) {
-    const { canvasWidth: w, canvasHeight: h, gridSize, palette } = CONFIG;
-    const scrollOffset = (engine.elapsedTime * 12) % gridSize;
+  function renderPixelCloud(ctx, cloud) {
+    const { palette } = CONFIG;
+    const u = Math.max(PX, Math.round(PX * cloud.scale));
+    const cx = snap(cloud.x);
+    const cy = snap(cloud.y);
 
-    ctx.save();
-    ctx.lineWidth = 1;
+    if (cloud.variant === 0) {
+      pxRect(ctx, cx + u * 4, cy, u * 10, u * 3, palette.cloudLight);
+      pxRect(ctx, cx + u * 14, cy + u * 2, u * 8, u * 3, palette.cloudLight);
+      pxRect(ctx, cx, cy + u * 3, u * 26, u * 4, palette.cloudLight);
+      pxRect(ctx, cx + u * 2, cy + u * 6, u * 22, u * 2, palette.cloudMid);
+      pxRect(ctx, cx + u * 3, cy + u * 7, u * 20, u * 1, palette.cloudShade);
+    } else {
+      pxRect(ctx, cx + u * 3, cy, u * 7, u * 3, palette.cloudLight);
+      pxRect(ctx, cx, cy + u * 2, u * 16, u * 4, palette.cloudLight);
+      pxRect(ctx, cx + u * 1, cy + u * 5, u * 14, u * 2, palette.cloudMid);
+      pxRect(ctx, cx + u * 2, cy + u * 6, u * 12, u * 1, palette.cloudShade);
+    }
+  }
 
-    // Vertical grid lines
-    for (let x = 0; x <= w; x += gridSize) {
-      const isMajor = x % (gridSize * 4) === 0;
-      ctx.strokeStyle = isMajor ? palette.gridMajor : palette.gridMinor;
-      ctx.beginPath();
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, h);
-      ctx.stroke();
+  function renderClouds(ctx) {
+    for (const c of engine.clouds) {
+      renderPixelCloud(ctx, c);
+    }
+  }
+
+  function renderBirds(ctx) {
+    for (const b of engine.birds) {
+      const bx = snap(b.x);
+      const by = snap(b.y + Math.sin(engine.elapsedTime * 3 + b.phase) * 3);
+      const flap = Math.sin(engine.elapsedTime * 8 + b.phase) > 0;
+      const wingY = flap ? by - PX : by + PX;
+      const col = "#2a4a6b";
+      pxRect(ctx, bx, by, PX, PX, col);
+      pxRect(ctx, bx - PX * 2, wingY, PX * 2, PX, col);
+      pxRect(ctx, bx + PX, wingY, PX * 2, PX, col);
+    }
+  }
+
+  function renderMountainPeak(ctx, centerX, baseY, halfWidth, height) {
+    const { palette } = CONFIG;
+    for (let row = 0; row < height; row += PX * 2) {
+      const ratio = 1 - row / height;
+      const span = Math.max(PX * 2, snap(halfWidth * ratio));
+      const y = baseY - row - PX * 2;
+      pxRect(ctx, centerX - span, y, span * 2, PX * 2, palette.mountainFar);
+      // Sunlit right-facing slope toward sun
+      pxRect(ctx, centerX, y, span, PX * 2, palette.mountainLight);
+      if (row > height * 0.68) {
+        pxRect(ctx, centerX - span, y, span * 2, PX * 2, palette.mountainSnow);
+      } else if (row > height * 0.6 && (row / (PX * 2)) % 2 === 0) {
+        pxRect(ctx, centerX - span + PX, y, span * 2 - PX * 2, PX * 2, palette.mountainSnow);
+      }
+    }
+  }
+
+  function renderBackgroundScenery(ctx) {
+    const { canvasWidth: w, canvasHeight: h, palette } = CONFIG;
+
+    // Layer 1: Distant snow-capped peaks
+    renderMountainPeak(ctx, 132, 480, 144, 198);
+    renderMountainPeak(ctx, 348, 480, 132, 162);
+    renderMountainPeak(ctx, 564, 480, 168, 222);
+    renderMountainPeak(ctx, 792, 480, 150, 186);
+
+    // Layer 2: Soft rolling midground hills
+    const hills = [
+      { x: -30, w: 300, top: 396 },
+      { x: 210, w: 288, top: 378 },
+      { x: 456, w: 312, top: 390 },
+      { x: 702, w: 288, top: 384 },
+    ];
+    for (const hill of hills) {
+      const steps = 6;
+      const bandH = Math.ceil((h - hill.top) / steps / PX) * PX;
+      for (let s = 0; s < steps; s += 1) {
+        const inset = s === 0 ? 48 : s === 1 ? 24 : s === 2 ? 9 : 0;
+        const y = hill.top + s * 12;
+        pxRect(ctx, hill.x + inset, y, hill.w - inset * 2, bandH, s === 0 ? palette.hillLight : palette.hillMid);
+      }
+      pxRect(ctx, hill.x, hill.top + 48, hill.w, h - (hill.top + 48), palette.hillShade);
     }
 
-    // Slowly ascending horizontal grid lines hinting at a vertical climber
-    for (let y = -gridSize; y <= h + gridSize; y += gridSize) {
-      const drawY = Math.floor(y - scrollOffset) + 0.5;
-      const index = Math.round(y / gridSize);
-      ctx.strokeStyle = index % 4 === 0 ? palette.gridMajor : palette.gridMinor;
-      ctx.beginPath();
-      ctx.moveTo(0, drawY);
-      ctx.lineTo(w, drawY);
-      ctx.stroke();
+    // Layer 3: Distant horizon treeline silhouette above ground level
+    for (let x = 0; x < w; x += 24) {
+      const treeH = 24 + ((x * 13) % 30);
+      const topY = 480 - treeH;
+      pxRect(ctx, x, topY + 6, 21, treeH - 6, palette.treelineFar);
+      pxRect(ctx, x + 3, topY, 15, 9, palette.treelineLight);
+      pxRect(ctx, x + 6, topY - 3, 9, 6, palette.treelineLight);
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // 10. WATER & PLATFORM RENDERERS
+  // ------------------------------------------------------------------------
+  function renderWaterBasins(ctx) {
+    const { palette } = CONFIG;
+    const waveShift = Math.floor(engine.elapsedTime * 3) % 2;
+
+    for (const basin of LEVEL_01.waterBasins) {
+      const { x, y, w, h } = basin;
+      pxRect(ctx, x, y + 6, w, h - 6, palette.waterMid);
+      pxRect(ctx, x, y + 18, w, h - 18, palette.waterDeep);
+      pxRect(ctx, x, y, w, 9, palette.waterTop);
+
+      // Animated pixel foam crest
+      for (let fx = 0; fx < w; fx += PX * 4) {
+        const crestOffset = ((fx / (PX * 4) + waveShift) % 2) * PX;
+        pxRect(ctx, x + fx, y + crestOffset, PX * 3, PX, palette.waterFoam);
+      }
+
+      // Subtle underwater shimmer dashes
+      const glintX = x + ((Math.floor(engine.elapsedTime * 12) + x) % (w - 12));
+      pxRect(ctx, snap(glintX), y + 15, 9, PX, "rgba(184, 251, 255, 0.55)");
+    }
+  }
+
+  function renderGrassCap(ctx, x, y, w) {
+    const { palette } = CONFIG;
+    // Top crisp dark outline
+    pxRect(ctx, x, y, w, PX, palette.outlineDark);
+    // Sunlit top grass strip
+    pxRect(ctx, x, y + PX, w, PX, palette.grassHighlight);
+    // Main lush turf
+    pxRect(ctx, x, y + PX * 2, w, PX * 2, palette.grassMain);
+    // Lower shaded edge
+    pxRect(ctx, x, y + PX * 4, w, PX, palette.grassMid);
+
+    // Jagged overhanging turf blades for classic pixel-art feel
+    for (let bx = 0; bx < w; bx += PX * 4) {
+      const drop = ((bx + x) / (PX * 4)) % 3 === 0 ? PX * 2 : PX;
+      pxRect(ctx, x + bx, y + PX * 4, PX * 2, drop, palette.grassMain);
+      pxRect(ctx, x + bx, y + PX * 4 + drop, PX * 2, PX, palette.grassShade);
+    }
+  }
+
+  function renderGroundPlatform(ctx, plat) {
+    const { palette } = CONFIG;
+    const { x, y, w, h } = plat;
+
+    // Dark outline sides
+    pxRect(ctx, x, y, w, h, palette.outlineDark);
+
+    // Earth body interior
+    const innerX = x === 0 ? 0 : x + PX;
+    const innerW = w - (x === 0 ? 0 : PX) - (x + w === CONFIG.canvasWidth ? 0 : PX);
+    pxRect(ctx, innerX, y + PX * 3, innerW, h - PX * 3, palette.dirtMain);
+
+    // Soil stratification & pixel pebbles
+    for (let ry = y + 18; ry < y + h; ry += 15) {
+      for (let rx = innerX + 6; rx < innerX + innerW - 12; rx += 27) {
+        const alt = ((rx + ry) / 3) % 2 === 0;
+        pxRect(ctx, rx, ry, 12, 6, alt ? palette.dirtDark : palette.dirtLight);
+        pxRect(ctx, rx + 3, ry + 6, 6, 3, palette.dirtDeep);
+      }
     }
 
-    // Subtle side tower guide rails
-    const railInset = 88;
-    ctx.fillStyle = palette.shaftGlow;
-    ctx.fillRect(railInset - 14, 0, 14, h);
-    ctx.fillRect(w - railInset, 0, 14, h);
+    // Bottom deep dirt tone
+    pxRect(ctx, innerX, y + h - 9, innerW, 9, palette.dirtDeep);
 
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.18)";
-    ctx.beginPath();
-    ctx.moveTo(railInset + 0.5, 0);
-    ctx.lineTo(railInset + 0.5, h);
-    ctx.moveTo(w - railInset + 0.5, 0);
-    ctx.lineTo(w - railInset + 0.5, h);
-    ctx.stroke();
+    // Side beveled shading near water gaps
+    if (x > 0) {
+      pxRect(ctx, x + PX, y + 12, PX, h - 12, palette.dirtDark);
+    }
+    if (x + w < CONFIG.canvasWidth) {
+      pxRect(ctx, x + w - PX * 2, y + 12, PX, h - 12, palette.dirtDark);
+    }
 
-    ctx.restore();
+    // Vibrant grass cap on top
+    renderGrassCap(ctx, x, y, w);
+  }
+
+  function renderHangingVines(ctx, plat) {
+    if (!plat.vines) return;
+    const { palette } = CONFIG;
+    const sway = Math.round(Math.sin(engine.elapsedTime * 1.8 + plat.x * 0.03));
+
+    for (let i = 0; i < plat.vines.length; i += 1) {
+      const vx = plat.x + plat.vines[i];
+      const len = i % 2 === 0 ? 30 : 21;
+      for (let vy = 0; vy < len; vy += PX) {
+        const shift = vy > 12 ? sway * PX : 0;
+        pxRect(ctx, vx + shift, plat.y + plat.h + vy, PX, PX, vy % 6 === 0 ? palette.vineLight : palette.vineDark);
+      }
+      pxRect(ctx, vx + sway * PX - PX, plat.y + plat.h + len - PX * 2, PX, PX, palette.vineLight);
+    }
+  }
+
+  function renderFloatingPlatform(ctx, plat) {
+    const { palette } = CONFIG;
+    const { x, y, w, h } = plat;
+
+    // Hanging vines behind underside
+    renderHangingVines(ctx, plat);
+
+    // Outer pixel silhouette (tapered rocky sky-island bottom)
+    pxRect(ctx, x, y, w, h - PX, palette.outlineDark);
+    pxRect(ctx, x + PX * 3, y + h - PX, w - PX * 6, PX * 2, palette.outlineDark);
+    pxRect(ctx, x + PX * 7, y + h + PX, w - PX * 14, PX * 2, palette.outlineDark);
+
+    // Earth & rock core
+    pxRect(ctx, x + PX, y + PX * 3, w - PX * 2, h - PX * 4, palette.dirtMain);
+    pxRect(ctx, x + PX * 4, y + h - PX * 2, w - PX * 8, PX * 2, palette.rockMain);
+    pxRect(ctx, x + PX * 8, y + h, w - PX * 16, PX * 2, palette.rockDark);
+
+    // Chunky stone bricks along the lower rim
+    for (let bx = x + 9; bx < x + w - 18; bx += 21) {
+      pxRect(ctx, bx, y + 15, 12, 6, ((bx / 3) % 2 === 0) ? palette.rockLight : palette.dirtDark);
+    }
+
+    // Lush emerald grass top
+    renderGrassCap(ctx, x, y, w);
+  }
+
+  function renderSummitPlatform(ctx, plat) {
+    const { palette } = CONFIG;
+    const { x, y, w, h } = plat;
+    const pulse = 0.65 + 0.35 * Math.sin(engine.elapsedTime * 3.2);
+
+    // Carved ruin silhouette
+    pxRect(ctx, x, y, w, h, palette.outlineDark);
+    pxRect(ctx, x + 9, y + h, w - 18, 6, palette.outlineDark);
+    pxRect(ctx, x + 21, y + h + 6, w - 42, 6, palette.outlineDark);
+
+    // Bright pale carved stone body
+    pxRect(ctx, x + PX, y + PX, w - PX * 2, h - PX * 2, palette.ruinMain);
+    pxRect(ctx, x + PX, y + PX, w - PX * 2, PX * 2, palette.ruinLight);
+    pxRect(ctx, x + PX, y + h - PX * 2, w - PX * 2, PX, palette.ruinShade);
+
+    // Lower keystone taper
+    pxRect(ctx, x + 12, y + h, w - 24, 3, palette.ruinShade);
+    pxRect(ctx, x + 24, y + h + 3, w - 48, 3, palette.ruinDark);
+
+    // Stone brick seams
+    for (let sx = x + 24; sx < x + w - 12; sx += 24) {
+      pxRect(ctx, sx, y + 9, PX, h - 12, palette.ruinShade);
+    }
+
+    // Glowing cyan rune strip embedded in the summit ledge
+    ctx.fillStyle = `rgba(56, 189, 248, ${pulse.toFixed(3)})`;
+    ctx.fillRect(x + 21, y + 12, w - 42, PX);
+    pxRect(ctx, x + w * 0.5 - 12, y + 12, 24, PX, palette.runeBright);
+
+    // Golden corner caps signaling the landmark top terrace
+    pxRect(ctx, x + PX, y + PX, 12, 9, palette.goldMain);
+    pxRect(ctx, x + PX, y + PX, 9, 3, palette.goldLight);
+    pxRect(ctx, x + w - 15, y + PX, 12, 9, palette.goldMain);
+    pxRect(ctx, x + w - 12, y + PX, 9, 3, palette.goldLight);
+  }
+
+  function renderPlatforms(ctx) {
+    for (const plat of LEVEL_01.platforms) {
+      if (plat.kind === "ground") {
+        renderGroundPlatform(ctx, plat);
+      } else if (plat.kind === "summit") {
+        renderSummitPlatform(ctx, plat);
+      } else {
+        renderFloatingPlatform(ctx, plat);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------------
+  // 11. DECORATIVE SCENERY RENDERERS (Non-colliding)
+  // ------------------------------------------------------------------------
+  function renderPineTree(ctx, x, baseY, scale) {
+    const { palette } = CONFIG;
+    const u = PX * scale;
+
+    // Trunk
+    pxRect(ctx, x - u, baseY - u * 5, u * 2, u * 5, palette.trunkDark);
+    pxRect(ctx, x - u, baseY - u * 5, u, u * 5, palette.trunkLight);
+
+    // Three layered conifer tiers
+    const tiers = [
+      { bottom: 4, halfW: 5, h: 4 },
+      { bottom: 7, halfW: 4, h: 4 },
+      { bottom: 10, halfW: 3, h: 3 },
+    ];
+    for (const t of tiers) {
+      const ty = baseY - t.bottom * u;
+      pxRect(ctx, x - t.halfW * u, ty - t.h * u, t.halfW * 2 * u, t.h * u, palette.pineDark);
+      pxRect(ctx, x - (t.halfW - 1) * u, ty - (t.h + 1) * u, (t.halfW - 1) * 2 * u, u, palette.pineMain);
+      pxRect(ctx, x - t.halfW * u, ty - t.h * u, t.halfW * u, (t.h - 1) * u, palette.pineMain);
+      pxRect(ctx, x + u, ty - (t.h - 1) * u, (t.halfW - 1) * u, u * 2, palette.pineLight);
+    }
+    // Crown pixel
+    pxRect(ctx, x - u, baseY - 14 * u, u * 2, u * 2, palette.pineLight);
+  }
+
+  function renderBush(ctx, b) {
+    const { palette } = CONFIG;
+    const { x, y, w } = b;
+
+    pxRect(ctx, x, y - 15, w, 15, palette.bushDark);
+    pxRect(ctx, x + 6, y - 21, w - 12, 9, palette.bushMain);
+    pxRect(ctx, x + 3, y - 15, w - 6, 9, palette.bushMain);
+    pxRect(ctx, x + 9, y - 18, Math.floor((w - 18) * 0.6), 6, palette.bushLight);
+
+    if (b.berries) {
+      pxRect(ctx, x + 12, y - 12, PX, PX, palette.berryRed);
+      pxRect(ctx, x + w - 18, y - 9, PX, PX, palette.berryRed);
+      pxRect(ctx, x + Math.floor(w * 0.5), y - 15, PX, PX, palette.berryRed);
+    }
+  }
+
+  function renderFlower(ctx, f) {
+    const { palette } = CONFIG;
+    const sway = Math.sin(engine.elapsedTime * 2.2 + f.x * 0.05) > 0.35 ? PX : 0;
+    const petalColor =
+      f.color === "yellow"
+        ? palette.flowerYellow
+        : f.color === "coral"
+          ? palette.flowerCoral
+          : palette.flowerWhite;
+
+    pxRect(ctx, f.x, f.y - 9, PX, 9, palette.grassMid);
+    pxRect(ctx, f.x + sway - PX, f.y - 12, PX * 3, PX, petalColor);
+    pxRect(ctx, f.x + sway, f.y - 15, PX, PX * 3, petalColor);
+    pxRect(ctx, f.x + sway, f.y - 12, PX, PX, f.color === "yellow" ? "#ff922b" : palette.flowerYellow);
+  }
+
+  function renderMushroom(ctx, m) {
+    pxRect(ctx, m.x - PX, m.y - 9, PX * 2, 9, "#f5ead6");
+    pxRect(ctx, m.x, m.y - 9, PX, 9, "#dfd0b6");
+    pxRect(ctx, m.x - PX * 3, m.y - 15, PX * 6, 6, "#e63946");
+    pxRect(ctx, m.x - PX * 2, m.y - 18, PX * 4, PX, "#ff5c6c");
+    pxRect(ctx, m.x - PX * 2, m.y - 15, PX, PX, "#ffffff");
+    pxRect(ctx, m.x + PX, m.y - 12, PX, PX, "#ffffff");
+  }
+
+  function renderSignpost(ctx, s) {
+    const { palette } = CONFIG;
+    pxRect(ctx, s.x, s.y - 30, 6, 30, palette.woodDark);
+    pxRect(ctx, s.x, s.y - 30, 3, 30, palette.woodMain);
+    pxRect(ctx, s.x - 9, s.y - 36, 27, 15, palette.outlineDark);
+    pxRect(ctx, s.x - 6, s.y - 33, 21, 9, palette.woodMain);
+    pxRect(ctx, s.x - 6, s.y - 33, 18, 3, palette.woodLight);
+    pxRect(ctx, s.x + 15, s.y - 33, 6, 9, palette.woodMain);
+    pxRect(ctx, s.x + 18, s.y - 30, 3, 3, palette.woodLight);
+    pxRect(ctx, s.x - 3, s.y - 27, 12, 3, palette.flowerYellow);
+    pxRect(ctx, s.x + 6, s.y - 30, 3, 9, palette.flowerYellow);
+  }
+
+  function renderCrate(ctx, c) {
+    const { palette } = CONFIG;
+    const s = c.size;
+    pxRect(ctx, c.x, c.y - s, s, s, palette.outlineDark);
+    pxRect(ctx, c.x + PX, c.y - s + PX, s - PX * 2, s - PX * 2, palette.woodMain);
+    pxRect(ctx, c.x + PX, c.y - s + PX, s - PX * 2, PX, palette.woodLight);
+    pxRect(ctx, c.x + PX, c.y - Math.floor(s * 0.5), s - PX * 2, PX, palette.woodDark);
+    pxRect(ctx, c.x + PX * 2, c.y - s + PX * 2, PX, s - PX * 4, palette.woodDark);
+    pxRect(ctx, c.x + s - PX * 3, c.y - s + PX * 2, PX, s - PX * 4, palette.woodDark);
+  }
+
+  function renderRuinPillar(ctx, p) {
+    const { palette } = CONFIG;
+    const x = p.x;
+    const y = p.y - p.h;
+    pxRect(ctx, x, y, 21, p.h, palette.ruinShade);
+    pxRect(ctx, x + PX, y, 12, p.h, palette.ruinMain);
+    pxRect(ctx, x - PX, y, 27, 6, palette.ruinLight);
+    pxRect(ctx, x, y + 6, 9, 6, palette.grassMain);
+    pxRect(ctx, x + 3, y + 12, PX, 6, palette.grassMid);
+  }
+
+  function renderSummitBeaconArch(ctx) {
+    const { palette } = CONFIG;
+    const cx = LEVEL_01.goalHint.x;
+    const baseY = LEVEL_01.goalHint.y;
+    const floatOffset = Math.round(Math.sin(engine.elapsedTime * 2.6)) * PX;
+
+    const leftX = cx - 42;
+    const rightX = cx + 24;
+    for (const px of [leftX, rightX]) {
+      pxRect(ctx, px, baseY - 54, 18, 54, palette.outlineDark);
+      pxRect(ctx, px + PX, baseY - 51, 12, 51, palette.ruinMain);
+      pxRect(ctx, px + PX, baseY - 51, PX, 51, palette.ruinLight);
+      pxRect(ctx, px - PX, baseY - 57, 24, 6, palette.goldMain);
+      pxRect(ctx, px - PX, baseY - 57, 18, PX, palette.goldLight);
+      pxRect(ctx, px + 6, baseY - 30, 6, 12, palette.runeGlow);
+    }
+
+    // Floating geometric crystal diamond inside arch (echoing Phase 01 emblem)
+    const cy = baseY - 30 + floatOffset;
+    pxRect(ctx, cx - 12, cy - 12, 24, 24, "rgba(56, 189, 248, 0.28)");
+    pxRect(ctx, cx - 6, cy - 12, 12, 24, palette.runeGlow);
+    pxRect(ctx, cx - 12, cy - 6, 24, 12, palette.runeGlow);
+    pxRect(ctx, cx - 6, cy - 6, 12, 12, palette.runeBright);
+    pxRect(ctx, cx - 3, cy - 6, 6, 6, "#ffffff");
+  }
+
+  function renderGrassTufts(ctx) {
+    const { palette } = CONFIG;
+    for (const tx of LEVEL_01.decorations.tufts) {
+      pxRect(ctx, tx, 474, PX, 6, palette.grassHighlight);
+      pxRect(ctx, tx + PX * 2, 477, PX, 3, palette.grassMain);
+    }
+  }
+
+  function renderDecorations(ctx) {
+    const dec = LEVEL_01.decorations;
+
+    for (const p of dec.ruinPillars) renderRuinPillar(ctx, p);
+    for (const t of dec.trees) renderPineTree(ctx, t.x, t.y, t.scale);
+    for (const b of dec.bushes) renderBush(ctx, b);
+    for (const s of dec.signposts) renderSignpost(ctx, s);
+    for (const c of dec.crates) renderCrate(ctx, c);
+    for (const m of dec.mushrooms) renderMushroom(ctx, m);
+    for (const f of dec.flowers) renderFlower(ctx, f);
+
+    renderGrassTufts(ctx);
+    renderSummitBeaconArch(ctx);
   }
 
   function renderAmbientParticles(ctx) {
-    ctx.save();
     for (const p of engine.particles) {
-      const driftX = Math.sin(engine.elapsedTime * 1.1 + p.driftPhase) * p.driftAmp;
-      ctx.fillStyle =
-        p.hue === "cyan"
-          ? `rgba(56, 189, 248, ${p.alpha.toFixed(3)})`
-          : `rgba(45, 212, 191, ${p.alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(p.x + driftX, p.y, p.radius, 0, Math.PI * 2);
-      ctx.fill();
+      const driftX = snap(Math.sin(engine.elapsedTime * 1.2 + p.driftPhase) * p.driftAmp);
+      pxRect(ctx, p.x + driftX, snap(p.y), p.size, p.size, p.tint);
     }
-    ctx.restore();
-  }
-
-  function renderCornerBrackets(ctx) {
-    const { canvasWidth: w, canvasHeight: h } = CONFIG;
-    const pad = 22;
-    const arm = 18;
-
-    ctx.save();
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.42)";
-    ctx.lineWidth = 2;
-
-    // Top-left
-    ctx.beginPath();
-    ctx.moveTo(pad, pad + arm);
-    ctx.lineTo(pad, pad);
-    ctx.lineTo(pad + arm, pad);
-    // Top-right
-    ctx.moveTo(w - pad - arm, pad);
-    ctx.lineTo(w - pad, pad);
-    ctx.lineTo(w - pad, pad + arm);
-    // Bottom-left
-    ctx.moveTo(pad, h - pad - arm);
-    ctx.lineTo(pad, h - pad);
-    ctx.lineTo(pad + arm, h - pad);
-    // Bottom-right
-    ctx.moveTo(w - pad - arm, h - pad);
-    ctx.lineTo(w - pad, h - pad);
-    ctx.lineTo(w - pad, h - pad - arm);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function renderCloneEmblem(ctx, centerX, centerY) {
-    // Minimal geometric emblem hinting at stacked climber echoes.
-    const pulse = Math.sin(engine.elapsedTime * 2.2) * 2.5;
-    ctx.save();
-    ctx.translate(centerX, centerY);
-
-    const echoes = [
-      { x: -16, y: 12 - pulse * 0.5, alpha: 0.28, color: "45, 212, 191" },
-      { x: -8, y: 6 - pulse * 0.25, alpha: 0.5, color: "56, 189, 248" },
-      { x: 0, y: 0, alpha: 0.95, color: "226, 232, 240" },
-    ];
-
-    for (const echo of echoes) {
-      ctx.save();
-      ctx.translate(echo.x, echo.y);
-      ctx.rotate(Math.PI / 4);
-      ctx.strokeStyle = `rgba(${echo.color}, ${echo.alpha})`;
-      ctx.lineWidth = 2.2;
-      ctx.strokeRect(-11, -11, 22, 22);
-      ctx.restore();
-    }
-
-    ctx.restore();
-  }
-
-  function renderTitleScreen(ctx) {
-    const { canvasWidth: w, canvasHeight: h, palette } = CONFIG;
-    const centerX = w * 0.5;
-    const pulse = 0.5 + 0.5 * Math.sin(engine.elapsedTime * 2.4);
-
-    // Emblem above title
-    renderCloneEmblem(ctx, centerX, 154);
-
-    // Top phase label
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = '600 12px "Consolas", "Courier New", monospace';
-    ctx.fillStyle = palette.accentTeal;
-    ctx.fillText(`${CONFIG.phase}  •  SYSTEM INITIALIZATION`, centerX, 206);
-
-    // Main title with crisp layered glow
-    ctx.font = '800 58px "Segoe UI", system-ui, -apple-system, sans-serif';
-    ctx.shadowColor = palette.titleShadow;
-    ctx.shadowBlur = 24 + pulse * 10;
-    ctx.fillStyle = palette.titlePrimary;
-    ctx.fillText(CONFIG.title, centerX, 266);
-
-    // Reset shadow for sharp secondary elements
-    ctx.shadowBlur = 0;
-
-    // Stylized G0034 unit code badge
-    const badgeW = 132;
-    const badgeH = 30;
-    const badgeX = centerX - badgeW * 0.5;
-    const badgeY = 308;
-
-    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
-    ctx.strokeStyle = `rgba(56, 189, 248, ${(0.55 + pulse * 0.35).toFixed(3)})`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.font = '700 16px "Consolas", "Courier New", monospace';
-    ctx.fillStyle = palette.accentCyan;
-    ctx.fillText(CONFIG.code, centerX, badgeY + badgeH * 0.5 + 1);
-
-    // Accent divider line
-    const lineHalf = 180;
-    const divGrad = ctx.createLinearGradient(centerX - lineHalf, 0, centerX + lineHalf, 0);
-    divGrad.addColorStop(0, "rgba(56, 189, 248, 0)");
-    divGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.65)");
-    divGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
-    ctx.strokeStyle = divGrad;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(centerX - lineHalf, 368);
-    ctx.lineTo(centerX + lineHalf, 368);
-    ctx.stroke();
-
-    // Subtitle / phase status
-    ctx.font = '500 14px "Consolas", "Courier New", monospace';
-    ctx.fillStyle = palette.textSecondary;
-    ctx.fillText(CONFIG.subtitle, centerX, 398);
-
-    // Subtle standby prompt (gameplay starts in future phases)
-    const standbyAlpha = 0.45 + 0.45 * pulse;
-    ctx.font = '600 12px "Consolas", "Courier New", monospace';
-    ctx.fillStyle = `rgba(148, 163, 184, ${standbyAlpha.toFixed(3)})`;
-    ctx.fillText("READY FOR PHASE 02 MODULES", centerX, 434);
-
-    ctx.restore();
-  }
-
-  function renderTelemetryBar(ctx) {
-    const { canvasWidth: w, canvasHeight: h, palette } = CONFIG;
-    const topY = 44;
-    const bottomY = h - 38;
-    const pulse = 0.5 + 0.5 * Math.sin(engine.elapsedTime * 4);
-
-    ctx.save();
-    ctx.textBaseline = "middle";
-    ctx.font = '600 11px "Consolas", "Courier New", monospace';
-
-    // Top-left live indicator
-    ctx.fillStyle = `rgba(52, 211, 153, ${(0.65 + pulse * 0.35).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(46, topY, 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = palette.textSecondary;
-    ctx.fillText("LOOP ACTIVE", 58, topY + 0.5);
-
-    // Top-right build code
-    ctx.textAlign = "right";
-    ctx.fillStyle = palette.textDim;
-    ctx.fillText(`BUILD ${CONFIG.code}-P01`, w - 42, topY + 0.5);
-
-    // Subtle bottom rule
-    ctx.strokeStyle = palette.frameRule;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(42, bottomY - 18);
-    ctx.lineTo(w - 42, bottomY - 18);
-    ctx.stroke();
-
-    // Bottom telemetry
-    ctx.textAlign = "left";
-    ctx.fillStyle = palette.textDim;
-    ctx.fillText(`CANVAS ${w}x${h}  |  FIXED STEP 60HZ`, 42, bottomY);
-
-    ctx.textAlign = "right";
-    ctx.fillStyle = palette.textSecondary;
-    ctx.fillText(`FPS ${engine.fps}  |  TIME ${engine.elapsedTime.toFixed(1)}s`, w - 42, bottomY);
-
-    ctx.restore();
-  }
-
-  function render(ctx) {
-    clearAndDrawBackdrop(ctx);
-    renderBlueprintGrid(ctx);
-    renderAmbientParticles(ctx);
-    renderCornerBrackets(ctx);
-
-    if (engine.state === GameState.TITLE) {
-      renderTitleScreen(ctx);
-    }
-
-    renderTelemetryBar(ctx);
   }
 
   // ------------------------------------------------------------------------
-  // 8. GAME LOOP LIFECYCLE
+  // 12. HUD & TITLE OVERLAY (Compact so the full level remains clearly visible)
+  // ------------------------------------------------------------------------
+  function renderTitleBanner(ctx) {
+    const { canvasWidth: w, palette } = CONFIG;
+    const cx = w * 0.5;
+
+    drawPixelText(ctx, CONFIG.title, cx, 42, 34, palette.uiText, "#16324f");
+
+    const badgeW = 192;
+    const badgeH = 21;
+    const bx = snap(cx - badgeW * 0.5);
+    const by = 66;
+    pxRect(ctx, bx, by, badgeW, badgeH, palette.uiBg);
+    ctx.strokeStyle = palette.uiBorder;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, badgeW, badgeH);
+
+    drawPixelText(ctx, `${CONFIG.code}  •  ${CONFIG.phase}`, cx, by + 11, 12, palette.uiSub, "#0f172a");
+  }
+
+  function renderMinimalTelemetry(ctx) {
+    const { canvasWidth: w, canvasHeight: h, palette } = CONFIG;
+
+    pxRect(ctx, 12, 12, 120, 21, palette.uiBg);
+    pxRect(ctx, 21, 19, 6, 6, palette.statusOnline);
+    drawPixelText(ctx, "LOOP 60HZ", 78, 23, 11, palette.uiText, "#0f172a");
+
+    const label = `${w}x${h}  FPS ${engine.fps}`;
+    pxRect(ctx, w - 144, h - 27, 132, 18, palette.uiBg);
+    drawPixelText(ctx, label, w - 78, h - 18, 10, palette.uiSub, "#0f172a");
+
+    pxRect(ctx, 12, h - 27, 150, 18, palette.uiBg);
+    drawPixelText(ctx, LEVEL_01.name, 87, h - 18, 10, palette.uiText, "#0f172a");
+  }
+
+  // ------------------------------------------------------------------------
+  // 13. MAIN RENDER PIPELINE
+  // ------------------------------------------------------------------------
+  function render(ctx) {
+    renderSky(ctx);
+    renderClouds(ctx);
+    renderBirds(ctx);
+    renderBackgroundScenery(ctx);
+    renderWaterBasins(ctx);
+    renderPlatforms(ctx);
+    renderDecorations(ctx);
+    renderAmbientParticles(ctx);
+    renderTitleBanner(ctx);
+    renderMinimalTelemetry(ctx);
+  }
+
+  // ------------------------------------------------------------------------
+  // 14. GAME LOOP LIFECYCLE (Preserved from Phase 01)
   // ------------------------------------------------------------------------
   function gameLoop(timestamp) {
     if (!engine.running) {
@@ -488,19 +966,22 @@
   }
 
   // ------------------------------------------------------------------------
-  // 9. BOOTSTRAP
+  // 15. BOOTSTRAP
   // ------------------------------------------------------------------------
   function init() {
     initCanvas();
+    initClouds();
+    initBirds();
     initAmbientParticles();
-    engine.state = GameState.TITLE;
+    engine.state = GameState.LEVEL_PREVIEW;
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    // Expose a minimal namespace for inspection and future phase modules.
+    // Expose clean namespace for inspection and future phase modules.
     window.CloneClimber = {
       CONFIG,
       GameState,
+      LEVEL_01,
       engine,
       assets: AssetManager,
       input: InputManager,
@@ -509,7 +990,7 @@
       stop: stopGameLoop,
     };
 
-    // Perform an initial synchronous draw before the first rAF tick.
+    // Synchronous first frame before starting requestAnimationFrame loop.
     render(engine.ctx);
     startGameLoop();
   }
