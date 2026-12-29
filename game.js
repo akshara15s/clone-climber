@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 10",
-    subtitle: "GAMEPLAY HUD READY",
+    phase: "PHASE 11",
+    subtitle: "LEVEL 1: THE FIRST ECHO",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -133,77 +133,40 @@
   });
 
   // ------------------------------------------------------------------------
-  // 3. SINGLE-SCREEN LEVEL DEFINITION (All coords snapped to PX = 3)
+  // 3. LEVEL 1: THE FIRST ECHO (Beginner-friendly guided room)
   // ------------------------------------------------------------------------
   const LEVEL_01 = Object.freeze({
-    id: "STAGE_01_MEADOW_ASCENT",
-    name: "SUNLIT TERRACE",
-    spawnHint: Object.freeze({ x: 114, y: 480 }),
-    goalHint: Object.freeze({ x: 480, y: 174 }),
-    // Solid ground and floating platforms preserved for Phase 03 collision.
+    id: "LEVEL_01_THE_FIRST_ECHO",
+    name: "THE FIRST ECHO",
+    spawnHint: Object.freeze({ x: 96, y: 480 }),
+    goalHint: Object.freeze({ x: 810, y: 330 }),
+    exitDoor: Object.freeze({ x: 804, y: 276, w: 36, h: 54 }),
     platforms: Object.freeze([
-      // Ground tier (y = 480..540) with two jumpable 60px water gaps
-      Object.freeze({ id: "ground-left", x: 0, y: 480, w: 270, h: 60, kind: "ground" }),
-      Object.freeze({ id: "ground-center", x: 330, y: 480, w: 300, h: 60, kind: "ground" }),
-      Object.freeze({ id: "ground-right", x: 690, y: 480, w: 270, h: 60, kind: "ground" }),
-
-      // Lower floating tier (reachable from ground: Δy = 84–93px)
-      Object.freeze({ id: "float-low-left", x: 165, y: 396, w: 120, h: 24, kind: "floating", vines: [18, 96] }),
-      Object.freeze({ id: "float-low-center", x: 405, y: 387, w: 150, h: 24, kind: "floating", vines: [30, 120] }),
-      Object.freeze({ id: "float-low-right", x: 675, y: 396, w: 120, h: 24, kind: "floating", vines: [24, 90] }),
-
-      // Mid floating tier (reachable from lower tier: Δy = 81–96px)
-      Object.freeze({ id: "float-mid-left", x: 54, y: 312, w: 144, h: 24, kind: "floating", vines: [24, 114] }),
-      Object.freeze({ id: "float-mid-center", x: 294, y: 300, w: 120, h: 24, kind: "floating", vines: [48] }),
-      Object.freeze({ id: "float-mid-right", x: 558, y: 306, w: 144, h: 24, kind: "floating", vines: [30, 108] }),
-      Object.freeze({ id: "float-mid-far-right", x: 786, y: 312, w: 126, h: 24, kind: "floating", vines: [66] }),
-
-      // Upper floating tier (reachable from mid tier: Δy = 72–84px)
-      Object.freeze({ id: "float-high-left", x: 192, y: 228, w: 144, h: 24, kind: "floating", vines: [24, 111] }),
-      Object.freeze({ id: "float-high-right", x: 624, y: 228, w: 144, h: 24, kind: "floating", vines: [33, 117] }),
-
-      // Summit terrace (top-center landmark: Δy = 54px from upper tier)
-      Object.freeze({ id: "summit-terrace", x: 390, y: 174, w: 180, h: 27, kind: "summit" }),
+      // Solid beginner-friendly ground floor (no hazards)
+      Object.freeze({ id: "ground-main", x: 0, y: 480, w: 960, h: 60, kind: "ground" }),
+      // Simple stepping platform
+      Object.freeze({ id: "step-mid", x: 360, y: 405, w: 120, h: 24, kind: "floating", vines: [24, 90] }),
+      // Exit terrace on the right
+      Object.freeze({ id: "exit-terrace", x: 720, y: 330, w: 180, h: 27, kind: "summit" }),
     ]),
-    waterBasins: Object.freeze([
-      Object.freeze({ x: 270, y: 504, w: 60, h: 36 }),
-      Object.freeze({ x: 630, y: 504, w: 60, h: 36 }),
-    ]),
+    waterBasins: Object.freeze([]),
     interactables: Object.freeze([
       Object.freeze({
-        id: "plate-center",
+        id: "plate-echo",
         kind: "pressure_plate",
-        x: 450,
+        x: 342,
         y: 474,
-        w: 36,
+        w: 42,
         h: 6,
-        linkedPlatformId: "bridge-left",
-      }),
-      Object.freeze({
-        id: "switch-right",
-        kind: "switch",
-        x: 720,
-        y: 375,
-        w: 21,
-        h: 21,
-        linkedPlatformId: "elevated-step",
-        holdDuration: 4.0,
+        linkedPlatformId: "bridge-echo",
       }),
     ]),
     designatedPlatforms: Object.freeze([
       Object.freeze({
-        id: "bridge-left",
-        x: 270,
-        y: 480,
-        w: 60,
-        h: 12,
-        kind: "designated",
-      }),
-      Object.freeze({
-        id: "elevated-step",
-        x: 456,
-        y: 249,
-        w: 72,
+        id: "bridge-echo",
+        x: 525,
+        y: 360,
+        w: 150,
         h: 15,
         kind: "designated",
       }),
@@ -211,54 +174,35 @@
     decorations: Object.freeze({
       trees: Object.freeze([
         { x: 45, y: 480, scale: 2 },
-        { x: 873, y: 480, scale: 2 },
-        { x: 759, y: 480, scale: 1 },
-        { x: 93, y: 312, scale: 1 },
+        { x: 915, y: 480, scale: 2 },
       ]),
       bushes: Object.freeze([
         { x: 168, y: 480, w: 48, berries: true },
-        { x: 360, y: 480, w: 60, berries: true },
-        { x: 546, y: 480, w: 42, berries: false },
-        { x: 786, y: 480, w: 54, berries: true },
-        { x: 636, y: 306, w: 36, berries: false },
-        { x: 213, y: 228, w: 36, berries: true },
+        { x: 540, y: 480, w: 54, berries: false },
+        { x: 630, y: 480, w: 42, berries: true },
       ]),
       flowers: Object.freeze([
-        { x: 21, y: 480, color: "yellow" },
-        { x: 141, y: 480, color: "white" },
-        { x: 234, y: 480, color: "coral" },
-        { x: 432, y: 480, color: "white" },
-        { x: 456, y: 480, color: "yellow" },
-        { x: 519, y: 480, color: "coral" },
-        { x: 912, y: 480, color: "yellow" },
-        { x: 849, y: 480, color: "white" },
-        { x: 936, y: 480, color: "coral" },
-        { x: 216, y: 396, color: "yellow" },
-        { x: 492, y: 387, color: "white" },
-        { x: 735, y: 396, color: "coral" },
-        { x: 165, y: 312, color: "white" },
-        { x: 342, y: 300, color: "yellow" },
-        { x: 852, y: 312, color: "coral" },
-        { x: 294, y: 228, color: "yellow" },
-        { x: 696, y: 228, color: "white" },
+        { x: 24, y: 480, color: "yellow" },
+        { x: 144, y: 480, color: "white" },
+        { x: 270, y: 480, color: "coral" },
+        { x: 474, y: 480, color: "yellow" },
+        { x: 720, y: 480, color: "white" },
+        { x: 864, y: 480, color: "coral" },
       ]),
       mushrooms: Object.freeze([
-        { x: 480, y: 480 },
-        { x: 591, y: 480 },
-        { x: 444, y: 387 },
-        { x: 651, y: 228 },
+        { x: 420, y: 405 },
+        { x: 756, y: 330 },
       ]),
       signposts: Object.freeze([{ x: 111, y: 480 }]),
       crates: Object.freeze([
-        { x: 702, y: 480, size: 24 },
-        { x: 726, y: 480, size: 18 },
+        { x: 780, y: 480, size: 24 },
+        { x: 804, y: 480, size: 18 },
       ]),
       ruinPillars: Object.freeze([
-        { x: 405, y: 480, h: 36 },
-        { x: 525, y: 480, h: 27 },
+        { x: 675, y: 480, h: 36 },
       ]),
       tufts: Object.freeze([
-        24, 90, 150, 210, 252, 345, 417, 468, 570, 612, 774, 840, 906,
+        30, 120, 228, 300, 444, 510, 600, 744, 840,
       ]),
     }),
   });
@@ -473,6 +417,7 @@
     entities: [],
     clones: [],
     interactableStates: new Map(),
+    levelComplete: false,
     camera: { x: 0, y: 0 },
   };
 
@@ -834,6 +779,13 @@
 
       if (state.pulse > 0) {
         state.pulse = Math.max(0, state.pulse - dt * 2.5);
+      }
+    }
+
+    // Check Exit Door completion
+    if (!WorldManager.levelComplete && player && LEVEL_01.exitDoor) {
+      if (Collision.rectsOverlap(player, LEVEL_01.exitDoor)) {
+        WorldManager.levelComplete = true;
       }
     }
   }
@@ -1379,6 +1331,53 @@
     }
   }
 
+  function renderExitDoor(ctx) {
+    const door = LEVEL_01.exitDoor;
+    if (!door) return;
+
+    const plateState = WorldManager.interactableStates.get("plate-echo");
+    const unlocked = Boolean(plateState && plateState.active) || WorldManager.levelComplete;
+
+    // Door frame
+    pxRect(ctx, door.x - PX, door.y - PX, door.w + PX * 2, door.h + PX, "#1e293b");
+    pxRect(ctx, door.x, door.y, door.w, door.h, unlocked ? "#065f46" : "#334155");
+    pxRect(ctx, door.x + PX * 2, door.y + PX * 2, door.w - PX * 4, door.h - PX * 2, unlocked ? "#10b981" : "#475569");
+    if (unlocked) {
+      pxRect(ctx, door.x + PX * 3, door.y + PX * 3, door.w - PX * 6, door.h - PX * 4, "#6ee7b7");
+    }
+    // Door handle / emblem
+    pxRect(ctx, door.x + door.w - PX * 3, door.y + Math.floor(door.h * 0.5), PX, PX * 2, "#fde68a");
+  }
+
+  function renderTutorialPrompts(ctx) {
+    if (WorldManager.levelComplete) {
+      pxRect(ctx, 270, 156, 420, 66, "rgba(15, 23, 42, 0.88)");
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(270, 156, 420, 66);
+      drawPixelText(ctx, "LEVEL 1 COMPLETE: THE FIRST ECHO", 480, 178, 15, "#6ee7b7", "#0f172a");
+      drawPixelText(ctx, "REFRESH PAGE TO REPLAY", 480, 202, 11, "#cbd5e1", "#0f172a");
+      return;
+    }
+
+    const plateState = WorldManager.interactableStates.get("plate-echo");
+    const plateActive = Boolean(plateState && plateState.active);
+    const hasClone = WorldManager.clones.length > 0;
+
+    let msg = "STEP 1: STAND ON THE ORANGE PLATE";
+    let color = "#fde68a";
+    if (plateActive && !hasClone) {
+      msg = "STEP 2: PRESS [C] TO LEAVE A CLONE";
+      color = "#7dd3fc";
+    } else if (hasClone && plateActive) {
+      msg = "STEP 3: CLIMB THE BRIDGE TO THE EXIT DOOR!";
+      color = "#6ee7b7";
+    }
+
+    pxRect(ctx, 240, 108, 480, 24, "rgba(15, 23, 42, 0.78)");
+    drawPixelText(ctx, msg, 480, 120, 11, color, "#0f172a");
+  }
+
   function renderDecorations(ctx) {
     const dec = LEVEL_01.decorations;
 
@@ -1391,7 +1390,7 @@
     for (const f of dec.flowers) renderFlower(ctx, f);
 
     renderGrassTufts(ctx);
-    renderSummitBeaconArch(ctx);
+    renderExitDoor(ctx);
   }
 
   function renderAmbientParticles(ctx) {
@@ -1642,6 +1641,7 @@
     renderPlayer(ctx);
     renderAmbientParticles(ctx);
     renderTitleBanner(ctx);
+    renderTutorialPrompts(ctx);
     renderGameplayHUD(ctx);
   }
 
