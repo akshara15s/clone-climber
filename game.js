@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 11",
-    subtitle: "LEVEL 1: THE FIRST ECHO",
+    phase: "PHASE 12",
+    subtitle: "LEVEL 1 OBJECTIVES & RETRY READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -329,6 +329,8 @@
     _jumpWasDown: false,
     clonePressedThisFrame: false,
     _cloneWasDown: false,
+    retryPressedThisFrame: false,
+    _retryWasDown: false,
     init() {
       const blocked = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
       window.addEventListener("keydown", (e) => {
@@ -346,6 +348,8 @@
         this.jumpPressedThisFrame = false;
         this._cloneWasDown = false;
         this.clonePressedThisFrame = false;
+        this._retryWasDown = false;
+        this.retryPressedThisFrame = false;
       });
     },
     update() {
@@ -356,6 +360,10 @@
       const cloneDown = this.isClone();
       this.clonePressedThisFrame = cloneDown && !this._cloneWasDown;
       this._cloneWasDown = cloneDown;
+
+      const retryDown = this.isRetry();
+      this.retryPressedThisFrame = retryDown && !this._retryWasDown;
+      this._retryWasDown = retryDown;
     },
     isLeft() {
       return this.keys.has("ArrowLeft") || this.keys.has("KeyA");
@@ -368,6 +376,9 @@
     },
     isClone() {
       return this.keys.has("KeyC");
+    },
+    isRetry() {
+      return this.keys.has("KeyR");
     },
   };
 
@@ -417,9 +428,33 @@
     entities: [],
     clones: [],
     interactableStates: new Map(),
+    objectives: {
+      recordedMovement: false,
+      createdClone: false,
+      activatedSwitch: false,
+      reachedExit: false,
+    },
     levelComplete: false,
     camera: { x: 0, y: 0 },
   };
+
+  function initObjectives() {
+    WorldManager.objectives = {
+      recordedMovement: false,
+      createdClone: false,
+      activatedSwitch: false,
+      reachedExit: false,
+    };
+  }
+
+  function resetLevel() {
+    WorldManager.player = createPlayer(LEVEL_01.spawnHint);
+    WorldManager.clones.length = 0;
+    MovementRecorder.reset();
+    initInteractables();
+    initObjectives();
+    WorldManager.levelComplete = false;
+  }
 
   function initInteractables() {
     WorldManager.interactableStates.clear();
@@ -782,16 +817,38 @@
       }
     }
 
-    // Check Exit Door completion
-    if (!WorldManager.levelComplete && player && LEVEL_01.exitDoor) {
-      if (Collision.rectsOverlap(player, LEVEL_01.exitDoor)) {
-        WorldManager.levelComplete = true;
-      }
+    // Check Exit Door completion (requires clone + switch objectives)
+    const obj = WorldManager.objectives;
+    if (MovementRecorder.getBufferDuration() >= 0.4) {
+      obj.recordedMovement = true;
+    }
+    if (WorldManager.clones.length > 0) {
+      obj.createdClone = true;
+    }
+    const plateState = WorldManager.interactableStates.get("plate-echo");
+    if (plateState && plateState.active) {
+      obj.activatedSwitch = true;
+    }
+
+    if (
+      !WorldManager.levelComplete &&
+      player &&
+      LEVEL_01.exitDoor &&
+      obj.createdClone &&
+      obj.activatedSwitch &&
+      Collision.rectsOverlap(player, LEVEL_01.exitDoor)
+    ) {
+      obj.reachedExit = true;
+      WorldManager.levelComplete = true;
     }
   }
 
   function update(dt) {
     engine.elapsedTime += dt;
+
+    if (InputManager.retryPressedThisFrame) {
+      resetLevel();
+    }
 
     for (const c of engine.clouds) {
       c.x += c.speed * dt;
@@ -1356,26 +1413,56 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(270, 156, 420, 66);
       drawPixelText(ctx, "LEVEL 1 COMPLETE: THE FIRST ECHO", 480, 178, 15, "#6ee7b7", "#0f172a");
-      drawPixelText(ctx, "REFRESH PAGE TO REPLAY", 480, 202, 11, "#cbd5e1", "#0f172a");
+      drawPixelText(ctx, "PRESS [R] TO RETRY LEVEL", 480, 202, 11, "#cbd5e1", "#0f172a");
       return;
     }
 
-    const plateState = WorldManager.interactableStates.get("plate-echo");
-    const plateActive = Boolean(plateState && plateState.active);
-    const hasClone = WorldManager.clones.length > 0;
-
-    let msg = "STEP 1: STAND ON THE ORANGE PLATE";
+    const obj = WorldManager.objectives;
+    let msg = "STEP 1: MOVE AROUND TO RECORD 0.4s+";
     let color = "#fde68a";
-    if (plateActive && !hasClone) {
-      msg = "STEP 2: PRESS [C] TO LEAVE A CLONE";
+    if (obj.recordedMovement && !obj.createdClone) {
+      msg = "STEP 2: STAND ON PLATE & PRESS [C] TO CLONE";
       color = "#7dd3fc";
-    } else if (hasClone && plateActive) {
-      msg = "STEP 3: CLIMB THE BRIDGE TO THE EXIT DOOR!";
+    } else if (obj.createdClone && !obj.activatedSwitch) {
+      msg = "STEP 3: ACTIVATE THE ORANGE PRESSURE PLATE";
+      color = "#fde68a";
+    } else if (obj.activatedSwitch) {
+      msg = "STEP 4: CLIMB THE BRIDGE TO THE EXIT DOOR!";
       color = "#6ee7b7";
     }
 
     pxRect(ctx, 240, 108, 480, 24, "rgba(15, 23, 42, 0.78)");
     drawPixelText(ctx, msg, 480, 120, 11, color, "#0f172a");
+  }
+
+  function renderObjectivesPanel(ctx) {
+    const obj = WorldManager.objectives;
+    const items = [
+      { label: "Record movement", done: obj.recordedMovement },
+      { label: "Create clone [C]", done: obj.createdClone },
+      { label: "Activate switch", done: obj.activatedSwitch },
+      { label: "Reach the exit", done: obj.reachedExit },
+    ];
+    const doneCount = items.filter((i) => i.done).length;
+
+    const px = 12;
+    const py = 42;
+    const pw = 198;
+    const ph = 90;
+    pxRect(ctx, px, py, pw, ph, CONFIG.palette.uiBg);
+    ctx.strokeStyle = CONFIG.palette.uiBorder;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px, py, pw, ph);
+
+    drawPixelText(ctx, `OBJECTIVES ${doneCount}/4`, px + 10, py + 14, 10, CONFIG.palette.uiSub, "#0f172a", "left");
+
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      const iy = py + 32 + i * 15;
+      const mark = item.done ? "[x]" : "[ ]";
+      const col = item.done ? "#34d399" : "#cbd5e1";
+      drawPixelText(ctx, `${mark} ${item.label}`, px + 10, iy, 10, col, "#0f172a", "left");
+    }
   }
 
   function renderDecorations(ctx) {
@@ -1500,7 +1587,7 @@
     pxRect(ctx, instrX, h - 27, instrW, 18, palette.uiBg);
     drawPixelText(
       ctx,
-      "MOVE: A/D or ARROWS   |   JUMP: W / UP / SPACE   |   CLONE: C",
+      "MOVE: A/D or ARROWS  |  JUMP: W/UP/SPACE  |  CLONE: C  |  RETRY: R",
       w * 0.5,
       h - 18,
       10,
@@ -1642,6 +1729,7 @@
     renderAmbientParticles(ctx);
     renderTitleBanner(ctx);
     renderTutorialPrompts(ctx);
+    renderObjectivesPanel(ctx);
     renderGameplayHUD(ctx);
   }
 
