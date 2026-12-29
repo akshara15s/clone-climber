@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 20",
-    subtitle: "SEQUENTIAL CLONE PUZZLES READY",
+    phase: "PHASE 21",
+    subtitle: "SCORE & COUNTDOWN CHALLENGE READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -753,6 +753,7 @@
       WorldManager.interactableStates.set(item.id, {
         active: false,
         activatedByClone: false,
+        awarded: false,
         timer: 0,
         pulse: 0,
       });
@@ -980,6 +981,7 @@
         player.vy = 0;
         player.coyoteTimer = 0;
         player.jumpBufferTimer = 0;
+        WorldManager.score = Math.max(0, WorldManager.score - 150);
         MovementRecorder.reset();
         break;
       }
@@ -1184,6 +1186,11 @@
         }
       }
 
+      if (state.active && !state.awarded) {
+        state.awarded = true;
+        WorldManager.score += item.sequenceOrder === 2 ? 500 : 250;
+      }
+
       if (state.pulse > 0) {
         state.pulse = Math.max(0, state.pulse - dt * 2.5);
       }
@@ -1222,7 +1229,10 @@
       obj.reachedExit = true;
       WorldManager.levelComplete = true;
       WorldManager.completionTime = WorldManager.levelTime;
-      WorldManager.score = Math.max(100, Math.round(1500 - WorldManager.completionTime * 25));
+      const timeBonus = WorldManager.currentLevel.timeLimit
+        ? Math.round(WorldManager.timeRemaining * 15)
+        : Math.max(0, Math.round(500 - WorldManager.completionTime * 10));
+      WorldManager.score = Math.max(100, WorldManager.score + 1000 + timeBonus);
     }
   }
 
@@ -2057,10 +2067,13 @@
   function renderGameplayHUD(ctx) {
     const { canvasWidth: w, canvasHeight: h, palette } = CONFIG;
 
-    // Top-left loop status pill
+    // Top-left loop status & live score pills
     pxRect(ctx, 12, 12, 114, 21, palette.uiBg);
     pxRect(ctx, 21, 19, 6, 6, palette.statusOnline);
     drawPixelText(ctx, "LOOP 60HZ", 75, 23, 11, palette.uiText, "#0f172a");
+
+    pxRect(ctx, 132, 12, 114, 21, palette.uiBg);
+    drawPixelText(ctx, `SCORE ${WorldManager.score}`, 189, 23, 11, "#fde68a", "#0f172a");
 
     // Top-right Clone & Recording HUD panel
     const panelW = 216;
