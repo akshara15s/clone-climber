@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 22",
-    subtitle: "LEVEL 3 COMPLETE & LEVEL 4 UNLOCKED",
+    phase: "PHASE 23",
+    subtitle: "LEVEL 4: THE FINAL REFLECTION",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -430,6 +430,128 @@
   });
 
   // ------------------------------------------------------------------------
+  // 3D. LEVEL 4: THE FINAL REFLECTION (Final stage combining all mechanics)
+  // ------------------------------------------------------------------------
+  const LEVEL_04 = Object.freeze({
+    id: "LEVEL_04_THE_FINAL_REFLECTION",
+    name: "THE FINAL REFLECTION",
+    theme: "celestial",
+    timeLimit: 105,
+    spawnHint: Object.freeze({ x: 45, y: 480 }),
+    goalHint: Object.freeze({ x: 93, y: 150 }),
+    exitDoor: Object.freeze({ x: 75, y: 96, w: 36, h: 54 }),
+    platforms: Object.freeze([
+      Object.freeze({ id: "l4-ground-left", x: 0, y: 480, w: 135, h: 60, kind: "ground" }),
+      Object.freeze({ id: "l4-ground-mid", x: 345, y: 480, w: 120, h: 60, kind: "ground" }),
+      Object.freeze({ id: "l4-ground-right", x: 660, y: 480, w: 135, h: 60, kind: "ground" }),
+      Object.freeze({ id: "l4-step-1", x: 525, y: 405, w: 84, h: 21, kind: "floating", vines: [24] }),
+      Object.freeze({ id: "l4-elev-right", x: 660, y: 270, w: 96, h: 21, kind: "floating", vines: [42] }),
+      Object.freeze({ id: "l4-elev-mid", x: 510, y: 225, w: 90, h: 21, kind: "floating", vines: [30] }),
+      Object.freeze({ id: "l4-narrow-top", x: 240, y: 180, w: 84, h: 21, kind: "floating", vines: [36] }),
+      Object.freeze({ id: "l4-summit", x: 45, y: 150, w: 135, h: 27, kind: "summit" }),
+    ]),
+    movingPlatforms: Object.freeze([
+      Object.freeze({
+        id: "l4-move-x",
+        baseX: 165,
+        baseY: 450,
+        w: 96,
+        h: 18,
+        axis: "x",
+        range: 120,
+        speed: 85,
+        kind: "moving",
+      }),
+      Object.freeze({
+        id: "l4-move-y",
+        baseX: 825,
+        baseY: 270,
+        w: 96,
+        h: 18,
+        axis: "y",
+        range: 180,
+        speed: 75,
+        kind: "moving",
+      }),
+    ]),
+    shiftingPlatforms: Object.freeze([
+      Object.freeze({
+        id: "l4-shift-top",
+        linkedInteractableId: "switch-4b",
+        baseX: 375,
+        baseY: 285,
+        targetX: 375,
+        targetY: 210,
+        w: 108,
+        h: 18,
+        speed: 200,
+        kind: "shifting",
+      }),
+    ]),
+    designatedPlatforms: Object.freeze([]),
+    waterBasins: Object.freeze([]),
+    hazards: Object.freeze([
+      Object.freeze({ id: "l4-haz-1", x: 135, y: 516, w: 210, h: 24 }),
+      Object.freeze({ id: "l4-haz-2", x: 465, y: 516, w: 195, h: 24 }),
+    ]),
+    movingHazards: Object.freeze([
+      Object.freeze({
+        id: "l4-saw-1",
+        baseX: 255,
+        baseY: 360,
+        w: 21,
+        h: 21,
+        axis: "x",
+        range: 180,
+        speed: 120,
+      }),
+    ]),
+    fallingHazards: Object.freeze([
+      Object.freeze({ id: "l4-drop-1", x: 540, w: 18, h: 24, delay: 1.8, speed: 340 }),
+    ]),
+    interactables: Object.freeze([
+      Object.freeze({
+        id: "plate-4a",
+        kind: "pressure_plate",
+        sequenceOrder: 1,
+        x: 384,
+        y: 474,
+        w: 42,
+        h: 6,
+        linkedPlatformId: "l4-shift-top",
+      }),
+      Object.freeze({
+        id: "switch-4b",
+        kind: "switch",
+        sequenceOrder: 2,
+        requiresId: "plate-4a",
+        x: 696,
+        y: 249,
+        w: 21,
+        h: 21,
+        linkedPlatformId: "l4-shift-top",
+        holdDuration: 7.0,
+      }),
+    ]),
+    decorations: Object.freeze({
+      trees: Object.freeze([]),
+      bushes: Object.freeze([]),
+      flowers: Object.freeze([]),
+      mushrooms: Object.freeze([
+        { x: 96, y: 480 },
+        { x: 720, y: 480 },
+      ]),
+      signposts: Object.freeze([]),
+      crates: Object.freeze([]),
+      ruinPillars: Object.freeze([
+        { x: 18, y: 480, h: 45 },
+        { x: 762, y: 480, h: 45 },
+      ]),
+      tufts: Object.freeze([]),
+    }),
+  });
+
+  // ------------------------------------------------------------------------
   // 4. REUSABLE COLLISION SYSTEM & FUTURE PHASE PLACEHOLDERS
   // ------------------------------------------------------------------------
   const Collision = {
@@ -726,7 +848,8 @@
 
   function loadLevel(num) {
     WorldManager.currentLevelNumber = num;
-    WorldManager.currentLevel = num === 3 ? LEVEL_03 : num === 2 ? LEVEL_02 : LEVEL_01;
+    WorldManager.currentLevel =
+      num === 4 ? LEVEL_04 : num === 3 ? LEVEL_03 : num === 2 ? LEVEL_02 : LEVEL_01;
     WorldManager.player = createPlayer(WorldManager.currentLevel.spawnHint);
     WorldManager.clones.length = 0;
     MovementRecorder.reset();
@@ -1321,11 +1444,13 @@
     const { canvasWidth: w, canvasHeight: h, palette } = CONFIG;
     const theme = WorldManager.currentLevel.theme;
     const bands =
-      theme === "abyss"
-        ? ["#050811", "#090e1d", "#0f172a", "#172036", "#1e293b", "#27344d", "#334155"]
-        : theme === "twilight"
-          ? ["#2a1447", "#482163", "#733273", "#a8466a", "#d66b51", "#f09c56", "#fcc977"]
-          : palette.skyBands;
+      theme === "celestial"
+        ? ["#0a041a", "#140b36", "#211554", "#312075", "#432d96", "#573bb8", "#6d4ad9"]
+        : theme === "abyss"
+          ? ["#050811", "#090e1d", "#0f172a", "#172036", "#1e293b", "#27344d", "#334155"]
+          : theme === "twilight"
+            ? ["#2a1447", "#482163", "#733273", "#a8466a", "#d66b51", "#f09c56", "#fcc977"]
+            : palette.skyBands;
     const bandHeights = [72, 72, 78, 84, 78, 78, h - 462];
 
     let curY = 0;
@@ -2422,8 +2547,7 @@
         } else if (WorldManager.currentLevelNumber === 2) {
           loadLevel(3);
         } else if (WorldManager.currentLevelNumber === 3) {
-          WorldManager.level4Unlocked = true;
-          WorldManager.currentLevelNumber = 4;
+          loadLevel(4);
         }
       }
     });
