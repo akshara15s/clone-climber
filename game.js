@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 27",
-    subtitle: "FULL GAME FLOW & VICTORY READY",
+    phase: "PHASE 28",
+    subtitle: "MENU, PAUSE & AUDIO READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -123,7 +123,12 @@
   // ------------------------------------------------------------------------
   const GameState = Object.freeze({
     BOOT: "BOOT",
+    MENU: "MENU",
+    LEVEL_SELECT: "LEVEL_SELECT",
+    HOW_TO_PLAY: "HOW_TO_PLAY",
+    SETTINGS: "SETTINGS",
     PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
     LEVEL_COMPLETE: "LEVEL_COMPLETE",
     VICTORY: "VICTORY",
     GAME_OVER: "GAME_OVER",
@@ -583,6 +588,86 @@
   });
 
   // ------------------------------------------------------------------------
+  // 4A. PROCEDURAL WEB AUDIO SYSTEM (Freely usable retro SFX & BGM)
+  // ------------------------------------------------------------------------
+  const AudioSystem = {
+    ctx: null,
+    muted: false,
+    bgmInterval: null,
+    bgmStep: 0,
+
+    unlock() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+        }
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume();
+      }
+      if (!this.bgmInterval && !this.muted) {
+        this.startMusic();
+      }
+    },
+
+    playTone(freq, duration, type = "square", vol = 0.08, slideTo = null) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+      }
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    },
+
+    playJump() {
+      this.playTone(260, 0.14, "square", 0.07, 520);
+    },
+    playClone() {
+      this.playTone(440, 0.12, "triangle", 0.09, 660);
+      setTimeout(() => this.playTone(660, 0.14, "triangle", 0.08, 880), 60);
+    },
+    playSwitch() {
+      this.playTone(587, 0.1, "sine", 0.09, 880);
+    },
+    playHazard() {
+      this.playTone(180, 0.22, "sawtooth", 0.09, 70);
+    },
+    playLevelComplete() {
+      [523, 659, 784, 1046].forEach((f, i) => {
+        setTimeout(() => this.playTone(f, 0.16, "triangle", 0.09), i * 85);
+      });
+    },
+
+    startMusic() {
+      if (this.bgmInterval) return;
+      const notes = [261.6, 329.6, 392.0, 523.3, 392.0, 329.6];
+      this.bgmInterval = setInterval(() => {
+        if (this.muted || !this.ctx || engine.state === GameState.PAUSED) return;
+        const f = notes[this.bgmStep % notes.length];
+        this.playTone(f, 0.18, "sine", 0.025);
+        this.bgmStep += 1;
+      }, 320);
+    },
+
+    toggleMute() {
+      this.muted = !this.muted;
+      if (!this.muted) {
+        this.unlock();
+      }
+    },
+  };
+
+  // ------------------------------------------------------------------------
   // 4. REUSABLE COLLISION SYSTEM & FUTURE PHASE PLACEHOLDERS
   // ------------------------------------------------------------------------
   const Collision = {
@@ -706,6 +791,8 @@
     _cloneWasDown: false,
     retryPressedThisFrame: false,
     _retryWasDown: false,
+    pausePressedThisFrame: false,
+    _pauseWasDown: false,
     init() {
       const blocked = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
       window.addEventListener("keydown", (e) => {
@@ -739,6 +826,10 @@
       const retryDown = this.isRetry();
       this.retryPressedThisFrame = retryDown && !this._retryWasDown;
       this._retryWasDown = retryDown;
+
+      const pauseDown = this.keys.has("Escape") || this.keys.has("KeyP");
+      this.pausePressedThisFrame = pauseDown && !this._pauseWasDown;
+      this._pauseWasDown = pauseDown;
     },
     isLeft() {
       return this.keys.has("ArrowLeft") || this.keys.has("KeyA");
@@ -1106,6 +1197,7 @@
       player.coyoteTimer = 0;
       player.jumpBufferTimer = 0;
       jumpStarted = true;
+      AudioSystem.playJump();
     }
 
     // Variable jump height when jump key is released early
@@ -1155,6 +1247,7 @@
         player.jumpBufferTimer = 0;
         WorldManager.score = Math.max(0, WorldManager.score - 150);
         MovementRecorder.reset();
+        AudioSystem.playHazard();
         break;
       }
     }
@@ -1187,6 +1280,7 @@
     if (InputManager.clonePressedThisFrame && WorldManager.clones.length === 0) {
       const sequence = MovementRecorder.createReplaySequence();
       if (sequence.frameCount > 0) {
+        AudioSystem.playClone();
         const first = sequence.frames[0];
         WorldManager.clones.push({
           x: first.x,
@@ -1361,6 +1455,7 @@
       if (state.active && !state.awarded) {
         state.awarded = true;
         WorldManager.score += item.sequenceOrder === 2 ? 500 : 250;
+        AudioSystem.playSwitch();
       }
 
       if (state.pulse > 0) {
@@ -1407,6 +1502,7 @@
         ? Math.round(WorldManager.timeRemaining * 15)
         : Math.max(0, Math.round(500 - WorldManager.completionTime * 10));
       WorldManager.score = Math.max(100, WorldManager.score + 1000 + timeBonus);
+      AudioSystem.playLevelComplete();
       if (WorldManager.currentLevelNumber === 4) {
         WorldManager.gameVictory = true;
         engine.state = GameState.VICTORY;
@@ -1455,6 +1551,23 @@
 
   function update(dt) {
     engine.elapsedTime += dt;
+    InputManager.update();
+
+    if (InputManager.pausePressedThisFrame) {
+      if (engine.state === GameState.PLAYING) {
+        engine.state = GameState.PAUSED;
+        return;
+      } else if (engine.state === GameState.PAUSED) {
+        engine.state = GameState.PLAYING;
+      }
+    }
+
+    if (engine.state !== GameState.PLAYING) {
+      if (InputManager.retryPressedThisFrame && (engine.state === GameState.LEVEL_COMPLETE || engine.state === GameState.GAME_OVER)) {
+        resetLevel();
+      }
+      return;
+    }
 
     if (!WorldManager.levelComplete && !WorldManager.timeExpired) {
       WorldManager.levelTime += dt;
@@ -2123,7 +2236,104 @@
   const CONTINUE_BTN = Object.freeze({ x: 360, y: 298, w: 240, h: 34 });
   const SECONDARY_BTN = Object.freeze({ x: 360, y: 340, w: 240, h: 30 });
 
+  const MENU_BTNS = Object.freeze([
+    { id: "start", label: "START GAME", x: 360, y: 186, w: 240, h: 36 },
+    { id: "levels", label: "LEVEL SELECT", x: 360, y: 232, w: 240, h: 36 },
+    { id: "howto", label: "HOW TO PLAY", x: 360, y: 278, w: 240, h: 36 },
+    { id: "settings", label: "SETTINGS", x: 360, y: 324, w: 240, h: 36 },
+  ]);
+  const BACK_BTN = Object.freeze({ x: 360, y: 384, w: 240, h: 34 });
+
+  function renderMenuScreens(ctx) {
+    if (engine.state === GameState.MENU) {
+      pxRect(ctx, 270, 120, 420, 270, "rgba(15, 23, 42, 0.92)");
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(270, 120, 420, 270);
+      drawPixelText(ctx, "MAIN MENU", 480, 152, 18, "#7dd3fc", "#0f172a");
+      for (const b of MENU_BTNS) {
+        pxRect(ctx, b.x, b.y, b.w, b.h, "#0284c7");
+        ctx.strokeStyle = "#bae6fd";
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+        drawPixelText(ctx, b.label, 480, b.y + 18, 12, "#ffffff", "#0f172a");
+      }
+      return true;
+    }
+
+    if (engine.state === GameState.LEVEL_SELECT) {
+      pxRect(ctx, 240, 120, 480, 315, "rgba(15, 23, 42, 0.94)");
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(240, 120, 480, 315);
+      drawPixelText(ctx, "SELECT LEVEL", 480, 152, 18, "#7dd3fc", "#0f172a");
+      const names = ["1. THE FIRST ECHO", "2. SHIFTING HEIGHTS", "3. ECHOES OF DANGER", "4. THE FINAL REFLECTION"];
+      for (let i = 0; i < 4; i += 1) {
+        const by = 182 + i * 44;
+        pxRect(ctx, 320, by, 320, 34, "#1e293b");
+        ctx.strokeStyle = "#7dd3fc";
+        ctx.strokeRect(320, by, 320, 34);
+        drawPixelText(ctx, names[i], 480, by + 17, 11, "#ffffff", "#0f172a");
+      }
+      pxRect(ctx, BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h, "#334155");
+      ctx.strokeRect(BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h);
+      drawPixelText(ctx, "BACK", 480, BACK_BTN.y + 17, 12, "#e2e8f0", "#0f172a");
+      return true;
+    }
+
+    if (engine.state === GameState.HOW_TO_PLAY) {
+      pxRect(ctx, 210, 120, 540, 315, "rgba(15, 23, 42, 0.94)");
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(210, 120, 540, 315);
+      drawPixelText(ctx, "HOW TO PLAY", 480, 152, 18, "#7dd3fc", "#0f172a");
+      drawPixelText(ctx, "MOVE: A/D OR ARROW KEYS", 480, 198, 12, "#fde68a", "#0f172a");
+      drawPixelText(ctx, "JUMP: W / UP / SPACE", 480, 228, 12, "#fde68a", "#0f172a");
+      drawPixelText(ctx, "CREATE CLONE: PRESS [C] TO REPLAY LAST 4s", 480, 258, 12, "#6ee7b7", "#0f172a");
+      drawPixelText(ctx, "PAUSE: ESC / P   |   RETRY: R", 480, 288, 12, "#cbd5e1", "#0f172a");
+      pxRect(ctx, BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h, "#334155");
+      ctx.strokeRect(BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h);
+      drawPixelText(ctx, "BACK", 480, BACK_BTN.y + 17, 12, "#e2e8f0", "#0f172a");
+      return true;
+    }
+
+    if (engine.state === GameState.SETTINGS) {
+      pxRect(ctx, 240, 120, 480, 315, "rgba(15, 23, 42, 0.94)");
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(240, 120, 480, 315);
+      drawPixelText(ctx, "SETTINGS", 480, 152, 18, "#7dd3fc", "#0f172a");
+      pxRect(ctx, 320, 210, 320, 40, AudioSystem.muted ? "#991b1b" : "#059669");
+      ctx.strokeStyle = "#bae6fd";
+      ctx.strokeRect(320, 210, 320, 40);
+      drawPixelText(ctx, `AUDIO & MUSIC: ${AudioSystem.muted ? "MUTED" : "ON"}`, 480, 230, 12, "#ffffff", "#0f172a");
+      pxRect(ctx, BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h, "#334155");
+      ctx.strokeRect(BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h);
+      drawPixelText(ctx, "BACK", 480, BACK_BTN.y + 17, 12, "#e2e8f0", "#0f172a");
+      return true;
+    }
+
+    if (engine.state === GameState.PAUSED) {
+      pxRect(ctx, 270, 138, 420, 246, "rgba(15, 23, 42, 0.94)");
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(270, 138, 420, 246);
+      drawPixelText(ctx, "PAUSED", 480, 174, 20, "#fde68a", "#0f172a");
+      pxRect(ctx, 360, 210, 240, 34, "#059669");
+      ctx.strokeRect(360, 210, 240, 34);
+      drawPixelText(ctx, "RESUME", 480, 227, 12, "#ffffff", "#0f172a");
+      pxRect(ctx, 360, 256, 240, 34, "#0284c7");
+      ctx.strokeRect(360, 256, 240, 34);
+      drawPixelText(ctx, "RESTART LEVEL", 480, 273, 12, "#ffffff", "#0f172a");
+      pxRect(ctx, 360, 302, 240, 34, "#334155");
+      ctx.strokeRect(360, 302, 240, 34);
+      drawPixelText(ctx, "MAIN MENU", 480, 319, 12, "#e2e8f0", "#0f172a");
+      return true;
+    }
+    return false;
+  }
+
   function renderTutorialPrompts(ctx) {
+    if (renderMenuScreens(ctx)) return;
     if (engine.state === GameState.VICTORY) {
       pxRect(ctx, 225, 138, 510, 246, "rgba(15, 23, 42, 0.94)");
       ctx.strokeStyle = "#fde68a";
@@ -2606,16 +2816,58 @@
     initCanvas();
     InputManager.init();
     loadLevel(1);
+    engine.state = GameState.MENU;
     initClouds();
     initBirds();
     initAmbientParticles();
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     engine.canvas.addEventListener("click", (e) => {
-      if (engine.state === GameState.PLAYING) return;
+      AudioSystem.unlock();
       const rect = engine.canvas.getBoundingClientRect();
       const cx = ((e.clientX - rect.left) / rect.width) * CONFIG.canvasWidth;
       const cy = ((e.clientY - rect.top) / rect.height) * CONFIG.canvasHeight;
+
+      const hit = (b) => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h;
+
+      if (engine.state === GameState.MENU) {
+        if (hit(MENU_BTNS[0])) loadLevel(1);
+        else if (hit(MENU_BTNS[1])) engine.state = GameState.LEVEL_SELECT;
+        else if (hit(MENU_BTNS[2])) engine.state = GameState.HOW_TO_PLAY;
+        else if (hit(MENU_BTNS[3])) engine.state = GameState.SETTINGS;
+        return;
+      }
+
+      if (engine.state === GameState.LEVEL_SELECT) {
+        for (let i = 0; i < 4; i += 1) {
+          if (hit({ x: 320, y: 182 + i * 44, w: 320, h: 34 })) {
+            loadLevel(i + 1);
+            return;
+          }
+        }
+        if (hit(BACK_BTN)) engine.state = GameState.MENU;
+        return;
+      }
+
+      if (engine.state === GameState.HOW_TO_PLAY) {
+        if (hit(BACK_BTN)) engine.state = GameState.MENU;
+        return;
+      }
+
+      if (engine.state === GameState.SETTINGS) {
+        if (hit({ x: 320, y: 210, w: 320, h: 40 })) AudioSystem.toggleMute();
+        else if (hit(BACK_BTN)) engine.state = GameState.MENU;
+        return;
+      }
+
+      if (engine.state === GameState.PAUSED) {
+        if (hit({ x: 360, y: 210, w: 240, h: 34 })) engine.state = GameState.PLAYING;
+        else if (hit({ x: 360, y: 256, w: 240, h: 34 })) resetLevel();
+        else if (hit({ x: 360, y: 302, w: 240, h: 34 })) engine.state = GameState.MENU;
+        return;
+      }
+
+      if (engine.state === GameState.PLAYING) return;
 
       const hitPrimary =
         cx >= CONTINUE_BTN.x &&
