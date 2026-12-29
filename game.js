@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 02",
-    subtitle: "PIXEL ENVIRONMENT READY",
+    phase: "PHASE 03",
+    subtitle: "PLAYER & PHYSICS READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -237,15 +237,62 @@
 
   const InputManager = {
     keys: new Set(),
-    // Phase 03+: bind keyboard/gamepad listeners for player & clone controls.
+    init() {
+      const blocked = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+      window.addEventListener("keydown", (e) => {
+        if (blocked.has(e.code)) {
+          e.preventDefault();
+        }
+        this.keys.add(e.code);
+      });
+      window.addEventListener("keyup", (e) => {
+        this.keys.delete(e.code);
+      });
+      window.addEventListener("blur", () => {
+        this.keys.clear();
+      });
+    },
+    isLeft() {
+      return this.keys.has("ArrowLeft") || this.keys.has("KeyA");
+    },
+    isRight() {
+      return this.keys.has("ArrowRight") || this.keys.has("KeyD");
+    },
+    isJump() {
+      return this.keys.has("Space") || this.keys.has("ArrowUp") || this.keys.has("KeyW");
+    },
   };
+
+  const PLAYER_CONFIG = Object.freeze({
+    width: 24,
+    height: 30,
+    moveSpeed: 210,
+    jumpVelocity: -540,
+    gravity: 1450,
+    maxFallSpeed: 620,
+  });
+
+  function createPlayer(spawn) {
+    return {
+      x: spawn.x,
+      y: spawn.y - PLAYER_CONFIG.height,
+      w: PLAYER_CONFIG.width,
+      h: PLAYER_CONFIG.height,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      onGround: false,
+      animState: "idle",
+      animTimer: 0,
+    };
+  }
 
   const WorldManager = {
     currentLevel: LEVEL_01,
+    player: null,
     entities: [],
     clones: [],
     camera: { x: 0, y: 0 },
-    // Phase 03+: player entity, physics, collision resolution, clone ghosts.
   };
 
   // ------------------------------------------------------------------------
@@ -359,8 +406,71 @@
   }
 
   // ------------------------------------------------------------------------
-  // 8. UPDATE PIPELINE (Ambient environment animation only — Phase 02)
+  // 8. UPDATE PIPELINE (Environment + Phase 03 Player Physics & Animation)
   // ------------------------------------------------------------------------
+  function updatePlayer(dt) {
+    const player = WorldManager.player;
+    if (!player) return;
+
+    const moveDir = (InputManager.isRight() ? 1 : 0) - (InputManager.isLeft() ? 1 : 0);
+    player.vx = moveDir * PLAYER_CONFIG.moveSpeed;
+    if (moveDir !== 0) {
+      player.facing = moveDir;
+    }
+
+    if (InputManager.isJump() && player.onGround) {
+      player.vy = PLAYER_CONFIG.jumpVelocity;
+      player.onGround = false;
+    }
+
+    // Apply gravity
+    player.vy = Math.min(player.vy + PLAYER_CONFIG.gravity * dt, PLAYER_CONFIG.maxFallSpeed);
+
+    // Horizontal movement & screen bounds
+    player.x += player.vx * dt;
+    if (player.x < 0) {
+      player.x = 0;
+    } else if (player.x + player.w > CONFIG.canvasWidth) {
+      player.x = CONFIG.canvasWidth - player.w;
+    }
+
+    // Vertical movement & basic ground/platform detection
+    const prevBottom = player.y + player.h;
+    player.y += player.vy * dt;
+    const newBottom = player.y + player.h;
+    player.onGround = false;
+
+    if (player.vy >= 0) {
+      for (const plat of WorldManager.currentLevel.platforms) {
+        const overlapX = player.x + player.w > plat.x + 2 && player.x < plat.x + plat.w - 2;
+        if (overlapX && prevBottom <= plat.y + 4 && newBottom >= plat.y) {
+          player.y = plat.y - player.h;
+          player.vy = 0;
+          player.onGround = true;
+          break;
+        }
+      }
+    }
+
+    // Respawn at spawn point if player falls into a water gap
+    if (player.y > CONFIG.canvasHeight + 40) {
+      player.x = LEVEL_01.spawnHint.x;
+      player.y = LEVEL_01.spawnHint.y - player.h;
+      player.vx = 0;
+      player.vy = 0;
+    }
+
+    // Animation state selection
+    if (!player.onGround) {
+      player.animState = "jump";
+    } else if (Math.abs(player.vx) > 5) {
+      player.animState = "walk";
+    } else {
+      player.animState = "idle";
+    }
+    player.animTimer += dt;
+  }
+
   function update(dt) {
     engine.elapsedTime += dt;
 
@@ -386,8 +496,7 @@
       }
     }
 
-    // Future phases will dispatch gameplay updates here:
-    // if (engine.state === GameState.PLAYING) { updateWorld(dt); }
+    updatePlayer(dt);
   }
 
   // ------------------------------------------------------------------------
@@ -889,6 +998,64 @@
     drawPixelText(ctx, LEVEL_01.name, 87, h - 18, 10, palette.uiText, "#0f172a");
   }
 
+  function renderPlayer(ctx) {
+    const player = WorldManager.player;
+    if (!player) return;
+
+    const x = Math.round(player.x);
+    const y = Math.round(player.y);
+    const f = player.facing;
+    const t = player.animTimer;
+
+    // Animation offsets (snapped to PX = 3)
+    const isIdle = player.animState === "idle";
+    const isWalk = player.animState === "walk";
+    const isJump = player.animState === "jump";
+
+    const bobY = isIdle && Math.sin(t * 4) > 0.3 ? PX : 0;
+    const walkFrame = isWalk ? Math.floor(t * 10) % 4 : 0;
+    const leftLegY = isWalk ? (walkFrame === 1 ? -PX : walkFrame === 3 ? PX : 0) : isJump ? -PX : 0;
+    const rightLegY = isWalk ? (walkFrame === 3 ? -PX : walkFrame === 1 ? PX : 0) : isJump ? (player.vy < 0 ? -PX : PX) : 0;
+    const scarfLift = isJump ? (player.vy < 0 ? PX : -PX) : isWalk && walkFrame % 2 === 1 ? -PX : 0;
+
+    // Subtle ground shadow when standing on a platform
+    if (player.onGround) {
+      pxRect(ctx, x + PX, y + player.h - PX, player.w - PX * 2, PX, "rgba(15, 23, 42, 0.35)");
+    }
+
+    // Dark outline silhouette for high contrast against all backgrounds
+    pxRect(ctx, x + PX, y + bobY, player.w - PX * 2, player.h - PX - bobY, "#1b1421");
+    pxRect(ctx, x, y + PX + bobY, player.w, player.h - PX * 3 - bobY, "#1b1421");
+
+    // Fluttering coral-red climbing scarf tail (behind head/torso)
+    const scarfX = f === 1 ? x - PX * 2 : x + player.w;
+    pxRect(ctx, scarfX, y + PX * 4 + bobY + scarfLift, PX * 2, PX * 2, "#ff4d6d");
+    pxRect(ctx, scarfX + (f === 1 ? -PX : PX), y + PX * 5 + bobY + scarfLift, PX, PX, "#ff8787");
+
+    // Helmet / Head (cream-white with shading)
+    pxRect(ctx, x + PX * 2, y + PX + bobY, PX * 4, PX * 4, "#f8fafc");
+    pxRect(ctx, x + PX * 2, y + PX * 4 + bobY, PX * 4, PX, "#cbd5e1");
+
+    // Glowing cyan visor facing movement direction
+    const visorX = f === 1 ? x + PX * 4 : x + PX * 2;
+    const blink = isIdle && Math.sin(t * 1.7) > 0.96;
+    pxRect(ctx, visorX, y + PX * 2 + bobY, PX * 2, blink ? PX : PX * 2, "#38bdf8");
+    if (!blink) {
+      pxRect(ctx, visorX, y + PX * 2 + bobY, PX, PX, "#aef0ff");
+    }
+
+    // Scarf collar
+    pxRect(ctx, x + PX * 2, y + PX * 5 + bobY, PX * 4, PX, "#ff4d6d");
+
+    // Cobalt-blue jacket / torso
+    pxRect(ctx, x + PX * 2, y + PX * 6 + bobY, PX * 4, PX * 2, "#2563eb");
+    pxRect(ctx, f === 1 ? x + PX * 4 : x + PX * 2, y + PX * 6 + bobY, PX * 2, PX, "#60a5fa");
+
+    // Boots / Legs
+    pxRect(ctx, x + PX * 2, y + PX * 8 + leftLegY, PX * 2, PX * 2, "#1e293b");
+    pxRect(ctx, x + PX * 4, y + PX * 8 + rightLegY, PX * 2, PX * 2, "#334155");
+  }
+
   // ------------------------------------------------------------------------
   // 13. MAIN RENDER PIPELINE
   // ------------------------------------------------------------------------
@@ -900,6 +1067,7 @@
     renderWaterBasins(ctx);
     renderPlatforms(ctx);
     renderDecorations(ctx);
+    renderPlayer(ctx);
     renderAmbientParticles(ctx);
     renderTitleBanner(ctx);
     renderMinimalTelemetry(ctx);
@@ -970,6 +1138,8 @@
   // ------------------------------------------------------------------------
   function init() {
     initCanvas();
+    InputManager.init();
+    WorldManager.player = createPlayer(LEVEL_01.spawnHint);
     initClouds();
     initBirds();
     initAmbientParticles();
