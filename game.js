@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 05",
-    subtitle: "SOLID COLLISION & PHYSICS READY",
+    phase: "PHASE 06",
+    subtitle: "MOVEMENT RECORDER READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -263,6 +263,72 @@
           entity.vy = 0;
         }
       }
+    },
+  };
+
+  const MovementRecorder = {
+    maxDuration: 4.0,
+    frames: [],
+    lastSequence: null,
+    recording: true,
+
+    recordFrame(player, time, jumpStarted) {
+      if (!this.recording || !player) return;
+
+      this.frames.push({
+        t: time,
+        x: player.x,
+        y: player.y,
+        vx: player.vx,
+        vy: player.vy,
+        facing: player.facing,
+        onGround: player.onGround,
+        jumping: !player.onGround && player.vy < 0,
+        jumpStarted: Boolean(jumpStarted),
+        animState: player.animState,
+      });
+
+      const cutoff = time - this.maxDuration;
+      while (this.frames.length > 0 && this.frames[0].t < cutoff) {
+        this.frames.shift();
+      }
+    },
+
+    createReplaySequence() {
+      if (this.frames.length === 0) {
+        return { duration: 0, frameCount: 0, frames: [] };
+      }
+
+      const startTime = this.frames[0].t;
+      const normalized = this.frames.map((f) => ({
+        t: Number((f.t - startTime).toFixed(4)),
+        x: f.x,
+        y: f.y,
+        vx: f.vx,
+        vy: f.vy,
+        facing: f.facing,
+        onGround: f.onGround,
+        jumping: f.jumping,
+        jumpStarted: f.jumpStarted,
+        animState: f.animState,
+      }));
+
+      const duration = normalized[normalized.length - 1].t;
+      this.lastSequence = {
+        duration,
+        frameCount: normalized.length,
+        frames: normalized,
+      };
+      return this.lastSequence;
+    },
+
+    getBufferDuration() {
+      if (this.frames.length < 2) return 0;
+      return this.frames[this.frames.length - 1].t - this.frames[0].t;
+    },
+
+    reset() {
+      this.frames.length = 0;
     },
   };
 
@@ -511,11 +577,13 @@
     }
 
     // Execute jump if buffered and within coyote window
+    let jumpStarted = false;
     if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
       player.vy = PLAYER_CONFIG.jumpVelocity;
       player.onGround = false;
       player.coyoteTimer = 0;
       player.jumpBufferTimer = 0;
+      jumpStarted = true;
     }
 
     // Variable jump height when jump key is released early
@@ -557,6 +625,7 @@
       player.vy = 0;
       player.coyoteTimer = 0;
       player.jumpBufferTimer = 0;
+      MovementRecorder.reset();
     }
 
     // Animation state selection
@@ -568,6 +637,9 @@
       player.animState = "idle";
     }
     player.animTimer += dt;
+
+    // Record frame into rolling 4-second movement buffer
+    MovementRecorder.recordFrame(player, engine.elapsedTime, jumpStarted);
   }
 
   function update(dt) {
@@ -1089,6 +1161,11 @@
     pxRect(ctx, 21, 19, 6, 6, palette.statusOnline);
     drawPixelText(ctx, "LOOP 60HZ", 78, 23, 11, palette.uiText, "#0f172a");
 
+    const recSec = MovementRecorder.getBufferDuration().toFixed(1);
+    pxRect(ctx, w - 132, 12, 120, 21, palette.uiBg);
+    pxRect(ctx, w - 123, 19, 6, 6, "#ff4d6d");
+    drawPixelText(ctx, `REC ${recSec}s`, w - 66, 23, 11, palette.uiText, "#0f172a");
+
     const label = `${w}x${h}  FPS ${engine.fps}`;
     pxRect(ctx, w - 144, h - 27, 132, 18, palette.uiBg);
     drawPixelText(ctx, label, w - 78, h - 18, 10, palette.uiSub, "#0f172a");
@@ -1253,6 +1330,7 @@
       LEVEL_01,
       engine,
       collision: Collision,
+      recorder: MovementRecorder,
       assets: AssetManager,
       input: InputManager,
       world: WorldManager,
