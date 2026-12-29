@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 12",
-    subtitle: "LEVEL 1 OBJECTIVES & RETRY READY",
+    phase: "PHASE 13",
+    subtitle: "LEVEL COMPLETION & SCORE READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -424,6 +424,7 @@
 
   const WorldManager = {
     currentLevel: LEVEL_01,
+    currentLevelNumber: 1,
     player: null,
     entities: [],
     clones: [],
@@ -434,7 +435,11 @@
       activatedSwitch: false,
       reachedExit: false,
     },
+    levelTime: 0,
+    completionTime: 0,
+    score: 0,
     levelComplete: false,
+    level2Unlocked: false,
     camera: { x: 0, y: 0 },
   };
 
@@ -448,12 +453,17 @@
   }
 
   function resetLevel() {
+    WorldManager.currentLevelNumber = 1;
     WorldManager.player = createPlayer(LEVEL_01.spawnHint);
     WorldManager.clones.length = 0;
     MovementRecorder.reset();
     initInteractables();
     initObjectives();
+    WorldManager.levelTime = 0;
+    WorldManager.completionTime = 0;
+    WorldManager.score = 0;
     WorldManager.levelComplete = false;
+    WorldManager.level2Unlocked = false;
   }
 
   function initInteractables() {
@@ -840,11 +850,17 @@
     ) {
       obj.reachedExit = true;
       WorldManager.levelComplete = true;
+      WorldManager.completionTime = WorldManager.levelTime;
+      WorldManager.score = Math.max(100, Math.round(1500 - WorldManager.completionTime * 25));
     }
   }
 
   function update(dt) {
     engine.elapsedTime += dt;
+
+    if (!WorldManager.levelComplete && !WorldManager.level2Unlocked) {
+      WorldManager.levelTime += dt;
+    }
 
     if (InputManager.retryPressedThisFrame) {
       resetLevel();
@@ -1406,14 +1422,56 @@
     pxRect(ctx, door.x + door.w - PX * 3, door.y + Math.floor(door.h * 0.5), PX, PX * 2, "#fde68a");
   }
 
+  const CONTINUE_BTN = Object.freeze({ x: 360, y: 312, w: 240, h: 36 });
+
   function renderTutorialPrompts(ctx) {
+    if (WorldManager.level2Unlocked) {
+      pxRect(ctx, 240, 174, 480, 120, "rgba(15, 23, 42, 0.92)");
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(240, 174, 480, 120);
+      drawPixelText(ctx, "LEVEL 2 UNLOCKED!", 480, 210, 18, "#7dd3fc", "#0f172a");
+      drawPixelText(ctx, "READY FOR NEXT PHASE", 480, 240, 12, "#cbd5e1", "#0f172a");
+      drawPixelText(ctx, "PRESS [R] TO REPLAY LEVEL 1", 480, 268, 11, "#94a3b8", "#0f172a");
+      return;
+    }
+
     if (WorldManager.levelComplete) {
-      pxRect(ctx, 270, 156, 420, 66, "rgba(15, 23, 42, 0.88)");
+      pxRect(ctx, 255, 144, 450, 228, "rgba(15, 23, 42, 0.92)");
       ctx.strokeStyle = "#34d399";
       ctx.lineWidth = 2;
-      ctx.strokeRect(270, 156, 420, 66);
-      drawPixelText(ctx, "LEVEL 1 COMPLETE: THE FIRST ECHO", 480, 178, 15, "#6ee7b7", "#0f172a");
-      drawPixelText(ctx, "PRESS [R] TO RETRY LEVEL", 480, 202, 11, "#cbd5e1", "#0f172a");
+      ctx.strokeRect(255, 144, 450, 228);
+
+      drawPixelText(ctx, "LEVEL 1 COMPLETE!", 480, 176, 20, "#6ee7b7", "#0f172a");
+      drawPixelText(ctx, LEVEL_01.name, 480, 204, 12, "#bae6fd", "#0f172a");
+
+      drawPixelText(
+        ctx,
+        `TIME: ${WorldManager.completionTime.toFixed(2)}s`,
+        480,
+        240,
+        14,
+        "#fde68a",
+        "#0f172a"
+      );
+      drawPixelText(
+        ctx,
+        `SCORE: ${WorldManager.score}`,
+        480,
+        270,
+        15,
+        "#ffffff",
+        "#0f172a"
+      );
+
+      // Continue to Level 2 button
+      pxRect(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, "#0284c7");
+      ctx.strokeStyle = "#7dd3fc";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h);
+      drawPixelText(ctx, "CONTINUE TO LEVEL 2", 480, CONTINUE_BTN.y + 18, 12, "#ffffff", "#0f172a");
+
+      drawPixelText(ctx, "OR PRESS [R] TO RETRY", 480, 358, 10, "#94a3b8", "#0f172a");
       return;
     }
 
@@ -1807,6 +1865,21 @@
     engine.state = GameState.LEVEL_PREVIEW;
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    engine.canvas.addEventListener("click", (e) => {
+      if (!WorldManager.levelComplete || WorldManager.level2Unlocked) return;
+      const rect = engine.canvas.getBoundingClientRect();
+      const cx = ((e.clientX - rect.left) / rect.width) * CONFIG.canvasWidth;
+      const cy = ((e.clientY - rect.top) / rect.height) * CONFIG.canvasHeight;
+      if (
+        cx >= CONTINUE_BTN.x &&
+        cx <= CONTINUE_BTN.x + CONTINUE_BTN.w &&
+        cy >= CONTINUE_BTN.y &&
+        cy <= CONTINUE_BTN.y + CONTINUE_BTN.h
+      ) {
+        WorldManager.level2Unlocked = true;
+        WorldManager.currentLevelNumber = 2;
+      }
+    });
 
     // Expose clean namespace for inspection and future phase modules.
     window.CloneClimber = {
