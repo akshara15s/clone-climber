@@ -785,6 +785,12 @@
 
   const InputManager = {
     keys: new Set(),
+    virtualKeys: {
+      left: false,
+      right: false,
+      jump: false,
+      clone: false,
+    },
     jumpPressedThisFrame: false,
     _jumpWasDown: false,
     clonePressedThisFrame: false,
@@ -806,12 +812,33 @@
       });
       window.addEventListener("blur", () => {
         this.keys.clear();
+        this.virtualKeys.left = false;
+        this.virtualKeys.right = false;
+        this.virtualKeys.jump = false;
+        this.virtualKeys.clone = false;
         this._jumpWasDown = false;
         this.jumpPressedThisFrame = false;
         this._cloneWasDown = false;
         this.clonePressedThisFrame = false;
         this._retryWasDown = false;
         this.retryPressedThisFrame = false;
+      });
+
+      const buttons = document.querySelectorAll(".touch-btn[data-control]");
+      buttons.forEach((btn) => {
+        const ctrl = btn.getAttribute("data-control");
+        const setPressed = (pressed) => {
+          AudioSystem.unlock();
+          this.virtualKeys[ctrl] = pressed;
+          btn.classList.toggle("active", pressed);
+        };
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          setPressed(true);
+        });
+        btn.addEventListener("pointerup", () => setPressed(false));
+        btn.addEventListener("pointerleave", () => setPressed(false));
+        btn.addEventListener("pointercancel", () => setPressed(false));
       });
     },
     update() {
@@ -832,16 +859,16 @@
       this._pauseWasDown = pauseDown;
     },
     isLeft() {
-      return this.keys.has("ArrowLeft") || this.keys.has("KeyA");
+      return this.keys.has("ArrowLeft") || this.keys.has("KeyA") || this.virtualKeys.left;
     },
     isRight() {
-      return this.keys.has("ArrowRight") || this.keys.has("KeyD");
+      return this.keys.has("ArrowRight") || this.keys.has("KeyD") || this.virtualKeys.right;
     },
     isJump() {
-      return this.keys.has("Space") || this.keys.has("ArrowUp") || this.keys.has("KeyW");
+      return this.keys.has("Space") || this.keys.has("ArrowUp") || this.keys.has("KeyW") || this.virtualKeys.jump;
     },
     isClone() {
-      return this.keys.has("KeyC");
+      return this.keys.has("KeyC") || this.virtualKeys.clone;
     },
     isRetry() {
       return this.keys.has("KeyR");

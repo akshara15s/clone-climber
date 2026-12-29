@@ -60,11 +60,62 @@ body {
   width: min(960px, calc(100vw - 32px));
   height: auto;
   aspect-ratio: 16 / 9;
-  max-height: calc(100vh - 32px);
+  max-height: calc(100vh - 96px);
   object-fit: contain;
   background-color: #2b7de9;
   image-rendering: -moz-crisp-edges;
   image-rendering: -webkit-crisp-edges;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+.canvas-shell {
+  flex-direction: column;
+}
+
+.touch-controls {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: rgba(15, 23, 42, 0.92);
+  border-top: 1px solid rgba(125, 211, 252, 0.25);
+}
+
+.touch-group {
+  display: flex;
+  gap: 10px;
+}
+
+.touch-btn {
+  appearance: none;
+  border: 2px solid #7dd3fc;
+  background: #1e293b;
+  color: #f8fafc;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: background 0.1s ease, transform 0.08s ease;
+}
+
+.touch-btn:active,
+.touch-btn.active {
+  background: #0284c7;
+  transform: translateY(1px);
+}
+
+.touch-btn-jump {
+  border-color: #6ee7b7;
+}
+
+.touch-btn-clone {
+  border-color: #fde68a;
+  color: #fde68a;
 }
