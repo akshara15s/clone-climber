@@ -1254,8 +1254,6 @@
     const player = WorldManager.player;
     if (!player) return;
 
-    InputManager.update();
-
     const moveDir = (InputManager.isRight() ? 1 : 0) - (InputManager.isLeft() ? 1 : 0);
     if (moveDir !== 0) {
       player.facing = moveDir;
@@ -1384,10 +1382,14 @@
 
   function spawnCloneFromRecording() {
     const sequence = MovementRecorder.stopAndCreateSequence();
-    if (sequence.frameCount > 1 && sequence.duration > 0.05) {
+    if (sequence.frameCount >= 1) {
+      if (sequence.duration < 0.25) {
+        sequence.duration = 0.25;
+      }
       AudioSystem.playClone();
       const first = sequence.frames[0];
       spawnFxBurst(first.x + PLAYER_CONFIG.width * 0.5, first.y + PLAYER_CONFIG.height * 0.5, "#38bdf8", 12);
+      WorldManager.clones.length = 0;
       WorldManager.clones.push({
         x: first.x,
         y: first.y,
@@ -1404,6 +1406,8 @@
         frameIndex: 0,
         sequence,
       });
+    } else {
+      showPopup("NO FRAMES RECORDED", "#ff4d6d", 1.5);
     }
   }
 
@@ -1537,10 +1541,18 @@
 
       if (item.kind === "pressure_plate") {
         const wasActive = state.active;
-        state.active = prereqMet && (playerTouch || cloneTouch);
-        state.activatedByClone = cloneTouch;
-        if (state.active && !wasActive) {
-          state.pulse = 1.0;
+        const touching = prereqMet && (playerTouch || cloneTouch);
+        if (touching) {
+          state.active = true;
+          state.activatedByClone = cloneTouch;
+          state.timer = WorldManager.currentLevelNumber === 1 ? 2.5 : 0;
+          if (!wasActive) state.pulse = 1.0;
+        } else if (state.timer > 0) {
+          state.timer = Math.max(0, state.timer - dt);
+          state.active = state.timer > 0;
+        } else {
+          state.active = false;
+          state.activatedByClone = false;
         }
       } else if (item.kind === "switch") {
         if (prereqMet && (playerTouch || cloneTouch)) {
@@ -2799,6 +2811,7 @@
     pxRect(ctx, x + PX * 4, y + PX * 8 + rightLegY, PX * 2, PX * 2, "#0369a1");
 
     ctx.restore();
+    drawPixelText(ctx, "CLONE", x + clone.w * 0.5, y - 10, 9, "#7dd3fc", "#0f172a");
   }
 
   function renderPlayer(ctx) {
