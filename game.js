@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 04",
-    subtitle: "RESPONSIVE MOVEMENT READY",
+    phase: "PHASE 05",
+    subtitle: "SOLID COLLISION & PHYSICS READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -225,8 +225,47 @@
   });
 
   // ------------------------------------------------------------------------
-  // 4. FUTURE PHASE MODULE PLACEHOLDERS
+  // 4. REUSABLE COLLISION SYSTEM & FUTURE PHASE PLACEHOLDERS
   // ------------------------------------------------------------------------
+  const Collision = {
+    rectsOverlap(a, b) {
+      return (
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+      );
+    },
+
+    resolveHorizontal(entity, solids) {
+      for (const solid of solids) {
+        if (!this.rectsOverlap(entity, solid)) continue;
+        if (entity.vx > 0) {
+          entity.x = solid.x - entity.w;
+          entity.vx = 0;
+        } else if (entity.vx < 0) {
+          entity.x = solid.x + solid.w;
+          entity.vx = 0;
+        }
+      }
+    },
+
+    resolveVertical(entity, solids) {
+      entity.onGround = false;
+      for (const solid of solids) {
+        if (!this.rectsOverlap(entity, solid)) continue;
+        if (entity.vy >= 0) {
+          entity.y = solid.y - entity.h;
+          entity.vy = 0;
+          entity.onGround = true;
+        } else if (entity.vy < 0) {
+          entity.y = solid.y + solid.h;
+          entity.vy = 0;
+        }
+      }
+    },
+  };
+
   const AssetManager = {
     basePath: "./assets/",
     images: new Map(),
@@ -479,11 +518,19 @@
       player.jumpBufferTimer = 0;
     }
 
+    // Variable jump height when jump key is released early
+    if (!InputManager.isJump() && player.vy < -180) {
+      player.vy *= 0.55;
+    }
+
     // Apply gravity
     player.vy = Math.min(player.vy + PLAYER_CONFIG.gravity * dt, PLAYER_CONFIG.maxFallSpeed);
 
-    // Horizontal movement & playable boundary clamping
+    const solids = WorldManager.currentLevel.platforms;
+
+    // Horizontal movement, solid collision & playable boundary clamping
     player.x += player.vx * dt;
+    Collision.resolveHorizontal(player, solids);
     if (player.x < 0) {
       player.x = 0;
       player.vx = 0;
@@ -492,29 +539,13 @@
       player.vx = 0;
     }
 
-    // Vertical movement & top sky boundary clamping
-    const prevBottom = player.y + player.h;
+    // Vertical movement, solid ground/platform detection & top sky clamping
     player.y += player.vy * dt;
+    Collision.resolveVertical(player, solids);
     if (player.y < 0) {
       player.y = 0;
       if (player.vy < 0) {
         player.vy = 0;
-      }
-    }
-
-    // Basic ground/platform detection
-    const newBottom = player.y + player.h;
-    player.onGround = false;
-
-    if (player.vy >= 0) {
-      for (const plat of WorldManager.currentLevel.platforms) {
-        const overlapX = player.x + player.w > plat.x + 2 && player.x < plat.x + plat.w - 2;
-        if (overlapX && prevBottom <= plat.y + 4 && newBottom >= plat.y) {
-          player.y = plat.y - player.h;
-          player.vy = 0;
-          player.onGround = true;
-          break;
-        }
       }
     }
 
@@ -1221,6 +1252,7 @@
       GameState,
       LEVEL_01,
       engine,
+      collision: Collision,
       assets: AssetManager,
       input: InputManager,
       world: WorldManager,
