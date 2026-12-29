@@ -793,8 +793,10 @@
     },
     jumpPressedThisFrame: false,
     _jumpWasDown: false,
+    _pendingJump: false,
     clonePressedThisFrame: false,
     _cloneWasDown: false,
+    _pendingClone: false,
     retryPressedThisFrame: false,
     _retryWasDown: false,
     pausePressedThisFrame: false,
@@ -804,6 +806,13 @@
       window.addEventListener("keydown", (e) => {
         if (blocked.has(e.code)) {
           e.preventDefault();
+        }
+        if (!this.keys.has(e.code)) {
+          if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+            this._pendingJump = true;
+          } else if (e.code === "KeyC") {
+            this._pendingClone = true;
+          }
         }
         this.keys.add(e.code);
       });
@@ -829,6 +838,10 @@
         const ctrl = btn.getAttribute("data-control");
         const setPressed = (pressed) => {
           AudioSystem.unlock();
+          if (pressed && !this.virtualKeys[ctrl]) {
+            if (ctrl === "jump") this._pendingJump = true;
+            if (ctrl === "clone") this._pendingClone = true;
+          }
           this.virtualKeys[ctrl] = pressed;
           btn.classList.toggle("active", pressed);
         };
@@ -843,12 +856,14 @@
     },
     update() {
       const jumpDown = this.isJump();
-      this.jumpPressedThisFrame = jumpDown && !this._jumpWasDown;
+      this.jumpPressedThisFrame = (jumpDown && !this._jumpWasDown) || this._pendingJump;
       this._jumpWasDown = jumpDown;
+      this._pendingJump = false;
 
       const cloneDown = this.isClone();
-      this.clonePressedThisFrame = cloneDown && !this._cloneWasDown;
+      this.clonePressedThisFrame = (cloneDown && !this._cloneWasDown) || this._pendingClone;
       this._cloneWasDown = cloneDown;
+      this._pendingClone = false;
 
       const retryDown = this.isRetry();
       this.retryPressedThisFrame = retryDown && !this._retryWasDown;
@@ -883,7 +898,7 @@
     groundDecel: 2100,
     airAccel: 1300,
     airDecel: 750,
-    jumpVelocity: -540,
+    jumpVelocity: -570,
     gravity: 1450,
     maxFallSpeed: 620,
     coyoteTime: 0.11,
