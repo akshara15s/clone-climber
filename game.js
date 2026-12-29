@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 19",
-    subtitle: "LEVEL 3 HAZARDS & WARNINGS READY",
+    phase: "PHASE 20",
+    subtitle: "SEQUENTIAL CLONE PUZZLES READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -353,7 +353,7 @@
     shiftingPlatforms: Object.freeze([
       Object.freeze({
         id: "l3-shift-1",
-        linkedInteractableId: "plate-3a",
+        linkedInteractableId: "switch-3b",
         baseX: 255,
         baseY: 255,
         targetX: 255,
@@ -391,6 +391,7 @@
       Object.freeze({
         id: "plate-3a",
         kind: "pressure_plate",
+        sequenceOrder: 1,
         x: 459,
         y: 474,
         w: 42,
@@ -400,12 +401,14 @@
       Object.freeze({
         id: "switch-3b",
         kind: "switch",
+        sequenceOrder: 2,
+        requiresId: "plate-3a",
         x: 753,
         y: 234,
         w: 21,
         h: 21,
         linkedPlatformId: "l3-shift-1",
-        holdDuration: 5.0,
+        holdDuration: 6.0,
       }),
     ]),
     decorations: Object.freeze({
@@ -1153,15 +1156,19 @@
       const playerTouch = player ? Collision.rectsOverlap(player, item) : false;
       const cloneTouch = clone ? Collision.rectsOverlap(clone, item) : false;
 
+      // Enforce sequence requirement if item depends on a prior switch/plate
+      const reqState = item.requiresId ? WorldManager.interactableStates.get(item.requiresId) : null;
+      const prereqMet = !item.requiresId || Boolean(reqState && reqState.active);
+
       if (item.kind === "pressure_plate") {
         const wasActive = state.active;
-        state.active = playerTouch || cloneTouch;
+        state.active = prereqMet && (playerTouch || cloneTouch);
         state.activatedByClone = cloneTouch;
         if (state.active && !wasActive) {
           state.pulse = 1.0;
         }
       } else if (item.kind === "switch") {
-        if (playerTouch || cloneTouch) {
+        if (prereqMet && (playerTouch || cloneTouch)) {
           if (!state.active) {
             state.pulse = 1.0;
           }
@@ -1196,6 +1203,10 @@
     }
 
     const needsShift = WorldManager.currentLevelNumber === 2;
+    const isLevel3 = WorldManager.currentLevelNumber === 3;
+    const s3b = isLevel3 ? WorldManager.interactableStates.get("switch-3b") : null;
+    const seqOk = !isLevel3 || Boolean(s3b && s3b.active);
+
     if (
       !WorldManager.levelComplete &&
       !WorldManager.timeExpired &&
@@ -1204,6 +1215,7 @@
       obj.recordedMovement &&
       obj.createdClone &&
       obj.activatedSwitch &&
+      seqOk &&
       (!needsShift || obj.usedShiftingPlatform) &&
       Collision.rectsOverlap(player, lvl.exitDoor)
     ) {
@@ -1673,6 +1685,11 @@
           active ? accent : "#f59e0b"
         );
         pxRect(ctx, item.x + PX * 2, item.y + PX * 2, PX * 3, PX * 3, active ? "#ffffff" : "#fde68a");
+      }
+
+      // Sequence order badge for multi-switch puzzles
+      if (item.sequenceOrder) {
+        drawPixelText(ctx, `${item.sequenceOrder}`, item.x + item.w * 0.5, item.y - 10, 10, active ? "#34d399" : "#fde68a", "#0f172a");
       }
 
       // Visual feedback pulse ring when activated
