@@ -824,7 +824,7 @@
         if (!this.keys.has(e.code)) {
           if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
             this._pendingJump = true;
-          } else if (e.code === "KeyC") {
+          } else if (e.code === "KeyC" || (e.key && e.key.toLowerCase() === "c")) {
             this._pendingClone = true;
           }
         }
