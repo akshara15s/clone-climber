@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 07",
-    subtitle: "CLONE ECHO SYSTEM READY",
+    phase: "PHASE 08",
+    subtitle: "ACCURATE CLONE REPLAY READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -681,7 +681,10 @@
 
     const clone = WorldManager.clones[0];
     clone.elapsed += dt;
-    clone.animTimer += dt;
+    clone.animTimer = clone.elapsed;
+    if (clone.landingTimer > 0) {
+      clone.landingTimer = Math.max(0, clone.landingTimer - dt);
+    }
 
     if (clone.elapsed >= clone.sequence.duration) {
       WorldManager.clones.length = 0;
@@ -696,14 +699,38 @@
       clone.frameIndex += 1;
     }
 
-    const frame = frames[clone.frameIndex];
-    clone.x = frame.x;
-    clone.y = frame.y;
-    clone.vx = frame.vx;
-    clone.vy = frame.vy;
-    clone.facing = frame.facing;
-    clone.onGround = frame.onGround;
-    clone.animState = frame.animState;
+    const frameA = frames[clone.frameIndex];
+    const frameB = frames[clone.frameIndex + 1];
+    const prevOnGround = clone.onGround;
+
+    if (frameB && frameB.t > frameA.t) {
+      const alpha = Math.min(1, Math.max(0, (clone.elapsed - frameA.t) / (frameB.t - frameA.t)));
+      clone.x = frameA.x + (frameB.x - frameA.x) * alpha;
+      clone.y = frameA.y + (frameB.y - frameA.y) * alpha;
+      clone.vx = frameA.vx + (frameB.vx - frameA.vx) * alpha;
+      clone.vy = frameA.vy + (frameB.vy - frameA.vy) * alpha;
+    } else {
+      clone.x = frameA.x;
+      clone.y = frameA.y;
+      clone.vx = frameA.vx;
+      clone.vy = frameA.vy;
+    }
+
+    clone.facing = frameA.facing;
+    clone.onGround = frameA.onGround;
+    if (!prevOnGround && clone.onGround) {
+      clone.landingTimer = 0.09;
+    }
+
+    if (!clone.onGround) {
+      clone.animState = clone.vy < 0 ? "jump" : "fall";
+    } else if (clone.landingTimer > 0) {
+      clone.animState = "land";
+    } else if (Math.abs(clone.vx) > 12) {
+      clone.animState = "walk";
+    } else {
+      clone.animState = "idle";
+    }
   }
 
   function update(dt) {
@@ -1258,12 +1285,14 @@
     const isIdle = clone.animState === "idle";
     const isWalk = clone.animState === "walk";
     const isJump = clone.animState === "jump";
+    const isFall = clone.animState === "fall";
+    const isLand = clone.animState === "land";
 
-    const bobY = isIdle && Math.sin(t * 4) > 0.3 ? PX : 0;
+    const bobY = isLand ? PX : isIdle && Math.sin(t * 4) > 0.3 ? PX : 0;
     const walkFrame = isWalk ? Math.floor(t * 10) % 4 : 0;
-    const leftLegY = isWalk ? (walkFrame === 1 ? -PX : walkFrame === 3 ? PX : 0) : isJump ? -PX : 0;
-    const rightLegY = isWalk ? (walkFrame === 3 ? -PX : walkFrame === 1 ? PX : 0) : isJump ? (clone.vy < 0 ? -PX : PX) : 0;
-    const scarfLift = isJump ? (clone.vy < 0 ? PX : -PX) : isWalk && walkFrame % 2 === 1 ? -PX : 0;
+    const leftLegY = isWalk ? (walkFrame === 1 ? -PX : walkFrame === 3 ? PX : 0) : isJump ? -PX : isFall ? PX : 0;
+    const rightLegY = isWalk ? (walkFrame === 3 ? -PX : walkFrame === 1 ? PX : 0) : isJump ? -PX : isFall ? PX : 0;
+    const scarfLift = isJump ? PX : isFall ? -PX : isWalk && walkFrame % 2 === 1 ? -PX : 0;
 
     ctx.save();
     ctx.globalAlpha = 0.55;
