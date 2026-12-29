@@ -216,7 +216,7 @@
     id: "LEVEL_02_SHIFTING_HEIGHTS",
     name: "SHIFTING HEIGHTS",
     theme: "twilight",
-    timeLimit: 75,
+    timeLimit: 150,
     spawnHint: Object.freeze({ x: 66, y: 480 }),
     goalHint: Object.freeze({ x: 114, y: 180 }),
     exitDoor: Object.freeze({ x: 96, y: 126, w: 36, h: 54 }),
@@ -335,7 +335,7 @@
     id: "LEVEL_03_ECHOES_OF_DANGER",
     name: "ECHOES OF DANGER",
     theme: "abyss",
-    timeLimit: 90,
+    timeLimit: 180,
     spawnHint: Object.freeze({ x: 54, y: 480 }),
     goalHint: Object.freeze({ x: 108, y: 165 }),
     exitDoor: Object.freeze({ x: 90, y: 111, w: 36, h: 54 }),
@@ -343,12 +343,12 @@
       Object.freeze({ id: "l3-ground-left", x: 0, y: 480, w: 150, h: 60, kind: "ground" }),
       Object.freeze({ id: "l3-ground-mid", x: 420, y: 480, w: 120, h: 60, kind: "ground" }),
       Object.freeze({ id: "l3-ground-right", x: 810, y: 480, w: 150, h: 60, kind: "ground" }),
-      Object.freeze({ id: "l3-narrow-1", x: 210, y: 405, w: 84, h: 21, kind: "floating", vines: [24] }),
-      Object.freeze({ id: "l3-narrow-2", x: 600, y: 405, w: 84, h: 21, kind: "floating", vines: [48] }),
-      Object.freeze({ id: "l3-elev-1", x: 360, y: 330, w: 84, h: 21, kind: "floating", vines: [18] }),
-      Object.freeze({ id: "l3-elev-2", x: 540, y: 330, w: 84, h: 21, kind: "floating", vines: [54] }),
-      Object.freeze({ id: "l3-elev-3", x: 720, y: 255, w: 90, h: 21, kind: "floating", vines: [30] }),
-      Object.freeze({ id: "l3-elev-4", x: 480, y: 195, w: 120, h: 21, kind: "floating", vines: [42] }),
+      Object.freeze({ id: "l3-narrow-1", x: 186, y: 405, w: 132, h: 21, kind: "floating", vines: [24] }),
+      Object.freeze({ id: "l3-narrow-2", x: 576, y: 405, w: 132, h: 21, kind: "floating", vines: [48] }),
+      Object.freeze({ id: "l3-elev-1", x: 336, y: 330, w: 132, h: 21, kind: "floating", vines: [18] }),
+      Object.freeze({ id: "l3-elev-2", x: 516, y: 330, w: 132, h: 21, kind: "floating", vines: [54] }),
+      Object.freeze({ id: "l3-elev-3", x: 696, y: 255, w: 132, h: 21, kind: "floating", vines: [30] }),
+      Object.freeze({ id: "l3-elev-4", x: 468, y: 195, w: 144, h: 21, kind: "floating", vines: [42] }),
       Object.freeze({ id: "l3-summit", x: 60, y: 165, w: 132, h: 27, kind: "summit" }),
     ]),
     movingPlatforms: Object.freeze([]),
@@ -438,7 +438,7 @@
     id: "LEVEL_04_THE_FINAL_REFLECTION",
     name: "THE FINAL REFLECTION",
     theme: "celestial",
-    timeLimit: 105,
+    timeLimit: 210,
     spawnHint: Object.freeze({ x: 45, y: 480 }),
     goalHint: Object.freeze({ x: 93, y: 150 }),
     exitDoor: Object.freeze({ x: 75, y: 96, w: 36, h: 54 }),
@@ -446,17 +446,17 @@
       Object.freeze({ id: "l4-ground-left", x: 0, y: 480, w: 135, h: 60, kind: "ground" }),
       Object.freeze({ id: "l4-ground-mid", x: 345, y: 480, w: 120, h: 60, kind: "ground" }),
       Object.freeze({ id: "l4-ground-right", x: 660, y: 480, w: 135, h: 60, kind: "ground" }),
-      Object.freeze({ id: "l4-step-1", x: 525, y: 405, w: 84, h: 21, kind: "floating", vines: [24] }),
-      Object.freeze({ id: "l4-elev-right", x: 660, y: 270, w: 96, h: 21, kind: "floating", vines: [42] }),
-      Object.freeze({ id: "l4-elev-mid", x: 510, y: 225, w: 90, h: 21, kind: "floating", vines: [30] }),
-      Object.freeze({ id: "l4-summit", x: 45, y: 150, w: 135, h: 27, kind: "summit" }),
+      Object.freeze({ id: "l4-step-1", x: 504, y: 405, w: 132, h: 21, kind: "floating", vines: [24] }),
+      Object.freeze({ id: "l4-elev-right", x: 642, y: 270, w: 132, h: 21, kind: "floating", vines: [42] }),
+      Object.freeze({ id: "l4-elev-mid", x: 492, y: 225, w: 132, h: 21, kind: "floating", vines: [30] }),
+      Object.freeze({ id: "l4-summit", x: 45, y: 150, w: 150, h: 27, kind: "summit" }),
     ]),
     disappearingPlatforms: Object.freeze([
       Object.freeze({
         id: "l4-dis-top",
-        x: 240,
+        x: 225,
         y: 180,
-        w: 84,
+        w: 132,
         h: 21,
         cycleDuration: 4.0,
         activeDuration: 2.6,
@@ -714,9 +714,16 @@
     frames: [],
     lastSequence: null,
     recording: true,
+    startedNotified: false,
+    completedNotified: false,
 
     recordFrame(player, time, jumpStarted) {
       if (!this.recording || !player) return;
+
+      if (!this.startedNotified && this.frames.length === 0) {
+        this.startedNotified = true;
+        showPopup("RECORDING STARTED", "#fde68a");
+      }
 
       this.frames.push({
         t: time,
@@ -734,6 +741,11 @@
       const cutoff = time - this.maxDuration;
       while (this.frames.length > 0 && this.frames[0].t < cutoff) {
         this.frames.shift();
+      }
+
+      if (!this.completedNotified && this.getBufferDuration() >= 3.9) {
+        this.completedNotified = true;
+        showPopup("RECORDING COMPLETED (4.0s READY)", "#6ee7b7");
       }
     },
 
@@ -772,6 +784,8 @@
 
     reset() {
       this.frames.length = 0;
+      this.startedNotified = false;
+      this.completedNotified = false;
     },
   };
 
@@ -847,9 +861,13 @@
         };
         btn.addEventListener("pointerdown", (e) => {
           e.preventDefault();
+          btn.blur();
           setPressed(true);
         });
-        btn.addEventListener("pointerup", () => setPressed(false));
+        btn.addEventListener("pointerup", () => {
+          btn.blur();
+          setPressed(false);
+        });
         btn.addEventListener("pointerleave", () => setPressed(false));
         btn.addEventListener("pointercancel", () => setPressed(false));
       });
@@ -898,7 +916,7 @@
     groundDecel: 2100,
     airAccel: 1300,
     airDecel: 750,
-    jumpVelocity: -570,
+    jumpVelocity: -640,
     gravity: 1450,
     maxFallSpeed: 620,
     coyoteTime: 0.11,
@@ -1118,7 +1136,16 @@
     particles: [],
     fxParticles: [],
     transitionAlpha: 0,
+    popupText: "",
+    popupColor: "#fde68a",
+    popupTimer: 0,
   };
+
+  function showPopup(text, color = "#fde68a", duration = 1.6) {
+    engine.popupText = text;
+    engine.popupColor = color;
+    engine.popupTimer = duration;
+  }
 
   // ------------------------------------------------------------------------
   // 6. PIXEL DRAWING PRIMITIVES
@@ -1263,8 +1290,8 @@
     }
 
     // Variable jump height when jump key is released early
-    if (!InputManager.isJump() && player.vy < -180) {
-      player.vy *= 0.55;
+    if (!InputManager.isJump() && player.vy < -220) {
+      player.vy *= 0.72;
     }
 
     // Apply gravity
@@ -1616,6 +1643,9 @@
     engine.elapsedTime += dt;
     if (engine.transitionAlpha > 0) {
       engine.transitionAlpha = Math.max(0, engine.transitionAlpha - dt * 2.2);
+    }
+    if (engine.popupTimer > 0) {
+      engine.popupTimer = Math.max(0, engine.popupTimer - dt);
     }
     for (let i = engine.fxParticles.length - 1; i >= 0; i -= 1) {
       const fp = engine.fxParticles[i];
@@ -2827,6 +2857,13 @@
     renderTutorialPrompts(ctx);
     renderObjectivesPanel(ctx);
     renderGameplayHUD(ctx);
+    if (engine.popupTimer > 0 && engine.popupText) {
+      pxRect(ctx, 270, 138, 420, 26, "rgba(15, 23, 42, 0.9)");
+      ctx.strokeStyle = engine.popupColor;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(270, 138, 420, 26);
+      drawPixelText(ctx, engine.popupText, 480, 151, 11, engine.popupColor, "#0f172a");
+    }
     if (engine.transitionAlpha > 0) {
       ctx.fillStyle = `rgba(10, 16, 28, ${engine.transitionAlpha.toFixed(3)})`;
       ctx.fillRect(0, 0, CONFIG.canvasWidth, CONFIG.canvasHeight);
