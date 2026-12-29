@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 03",
-    subtitle: "PLAYER & PHYSICS READY",
+    phase: "PHASE 04",
+    subtitle: "RESPONSIVE MOVEMENT READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -237,6 +237,8 @@
 
   const InputManager = {
     keys: new Set(),
+    jumpPressedThisFrame: false,
+    _jumpWasDown: false,
     init() {
       const blocked = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
       window.addEventListener("keydown", (e) => {
@@ -250,7 +252,14 @@
       });
       window.addEventListener("blur", () => {
         this.keys.clear();
+        this._jumpWasDown = false;
+        this.jumpPressedThisFrame = false;
       });
+    },
+    update() {
+      const jumpDown = this.isJump();
+      this.jumpPressedThisFrame = jumpDown && !this._jumpWasDown;
+      this._jumpWasDown = jumpDown;
     },
     isLeft() {
       return this.keys.has("ArrowLeft") || this.keys.has("KeyA");
@@ -266,10 +275,16 @@
   const PLAYER_CONFIG = Object.freeze({
     width: 24,
     height: 30,
-    moveSpeed: 210,
+    moveSpeed: 225,
+    groundAccel: 1800,
+    groundDecel: 2100,
+    airAccel: 1300,
+    airDecel: 750,
     jumpVelocity: -540,
     gravity: 1450,
     maxFallSpeed: 620,
+    coyoteTime: 0.11,
+    jumpBufferTime: 0.12,
   });
 
   function createPlayer(spawn) {
@@ -280,11 +295,21 @@
       h: PLAYER_CONFIG.height,
       vx: 0,
       vy: 0,
+      moveSpeed: PLAYER_CONFIG.moveSpeed,
       facing: 1,
       onGround: false,
+      coyoteTimer: 0,
+      jumpBufferTimer: 0,
       animState: "idle",
       animTimer: 0,
     };
+  }
+
+  function setPlayerMoveSpeed(speed) {
+    if (!WorldManager.player || typeof speed !== "number" || !Number.isFinite(speed)) {
+      return;
+    }
+    WorldManager.player.moveSpeed = Math.max(60, Math.min(500, speed));
   }
 
   const WorldManager = {
@@ -406,37 +431,78 @@
   }
 
   // ------------------------------------------------------------------------
-  // 8. UPDATE PIPELINE (Environment + Phase 03 Player Physics & Animation)
+  // 8. UPDATE PIPELINE (Environment + Phase 04 Responsive Player Movement)
   // ------------------------------------------------------------------------
+  function moveToward(current, target, maxDelta) {
+    if (Math.abs(target - current) <= maxDelta) {
+      return target;
+    }
+    return current + Math.sign(target - current) * maxDelta;
+  }
+
   function updatePlayer(dt) {
     const player = WorldManager.player;
     if (!player) return;
 
+    InputManager.update();
+
     const moveDir = (InputManager.isRight() ? 1 : 0) - (InputManager.isLeft() ? 1 : 0);
-    player.vx = moveDir * PLAYER_CONFIG.moveSpeed;
     if (moveDir !== 0) {
       player.facing = moveDir;
     }
 
-    if (InputManager.isJump() && player.onGround) {
+    // Smooth horizontal acceleration & deceleration (ground vs air)
+    const targetVx = moveDir * player.moveSpeed;
+    const accel = player.onGround
+      ? (moveDir !== 0 ? PLAYER_CONFIG.groundAccel : PLAYER_CONFIG.groundDecel)
+      : (moveDir !== 0 ? PLAYER_CONFIG.airAccel : PLAYER_CONFIG.airDecel);
+    player.vx = moveToward(player.vx, targetVx, accel * dt);
+
+    // Coyote time & jump buffering timers
+    if (player.onGround) {
+      player.coyoteTimer = PLAYER_CONFIG.coyoteTime;
+    } else {
+      player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+    }
+
+    if (InputManager.jumpPressedThisFrame) {
+      player.jumpBufferTimer = PLAYER_CONFIG.jumpBufferTime;
+    } else {
+      player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
+    }
+
+    // Execute jump if buffered and within coyote window
+    if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
       player.vy = PLAYER_CONFIG.jumpVelocity;
       player.onGround = false;
+      player.coyoteTimer = 0;
+      player.jumpBufferTimer = 0;
     }
 
     // Apply gravity
     player.vy = Math.min(player.vy + PLAYER_CONFIG.gravity * dt, PLAYER_CONFIG.maxFallSpeed);
 
-    // Horizontal movement & screen bounds
+    // Horizontal movement & playable boundary clamping
     player.x += player.vx * dt;
     if (player.x < 0) {
       player.x = 0;
+      player.vx = 0;
     } else if (player.x + player.w > CONFIG.canvasWidth) {
       player.x = CONFIG.canvasWidth - player.w;
+      player.vx = 0;
     }
 
-    // Vertical movement & basic ground/platform detection
+    // Vertical movement & top sky boundary clamping
     const prevBottom = player.y + player.h;
     player.y += player.vy * dt;
+    if (player.y < 0) {
+      player.y = 0;
+      if (player.vy < 0) {
+        player.vy = 0;
+      }
+    }
+
+    // Basic ground/platform detection
     const newBottom = player.y + player.h;
     player.onGround = false;
 
@@ -458,12 +524,14 @@
       player.y = LEVEL_01.spawnHint.y - player.h;
       player.vx = 0;
       player.vy = 0;
+      player.coyoteTimer = 0;
+      player.jumpBufferTimer = 0;
     }
 
     // Animation state selection
     if (!player.onGround) {
       player.animState = "jump";
-    } else if (Math.abs(player.vx) > 5) {
+    } else if (Math.abs(player.vx) > 12) {
       player.animState = "walk";
     } else {
       player.animState = "idle";
@@ -1156,6 +1224,7 @@
       assets: AssetManager,
       input: InputManager,
       world: WorldManager,
+      setMoveSpeed: setPlayerMoveSpeed,
       start: startGameLoop,
       stop: stopGameLoop,
     };
