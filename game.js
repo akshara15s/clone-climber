@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 14",
-    subtitle: "LEVEL 2: SHIFTING HEIGHTS",
+    phase: "PHASE 15",
+    subtitle: "MOVING & SHIFTING PLATFORMS READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -271,24 +271,33 @@
         linkedPlatformId: "bridge-2b",
       }),
     ]),
-    designatedPlatforms: Object.freeze([
+    shiftingPlatforms: Object.freeze([
       Object.freeze({
-        id: "bridge-2a",
-        x: 510,
-        y: 270,
+        id: "l2-shift-mid",
+        linkedInteractableId: "plate-2a",
+        baseX: 600,
+        baseY: 360,
+        targetX: 510,
+        targetY: 270,
         w: 150,
-        h: 15,
-        kind: "designated",
+        h: 18,
+        speed: 180,
+        kind: "shifting",
       }),
       Object.freeze({
-        id: "bridge-2b",
-        x: 240,
-        y: 210,
+        id: "l2-shift-upper",
+        linkedInteractableId: "plate-2b",
+        baseX: 240,
+        baseY: 135,
+        targetX: 240,
+        targetY: 210,
         w: 90,
-        h: 15,
-        kind: "designated",
+        h: 18,
+        speed: 180,
+        kind: "shifting",
       }),
     ]),
+    designatedPlatforms: Object.freeze([]),
     decorations: Object.freeze({
       trees: Object.freeze([
         { x: 36, y: 480, scale: 1 },
@@ -563,15 +572,25 @@
   }
 
   function initMovingPlatforms() {
-    const list = WorldManager.currentLevel.movingPlatforms || [];
-    WorldManager.movingPlatformStates = list.map((mp) => ({
-      ...mp,
-      x: mp.baseX,
-      y: mp.baseY,
-      dx: 0,
-      dy: 0,
-      phase: 0,
-    }));
+    const moving = WorldManager.currentLevel.movingPlatforms || [];
+    const shifting = WorldManager.currentLevel.shiftingPlatforms || [];
+    WorldManager.movingPlatformStates = [
+      ...moving.map((mp) => ({
+        ...mp,
+        x: mp.baseX,
+        y: mp.baseY,
+        dx: 0,
+        dy: 0,
+        phase: 0,
+      })),
+      ...shifting.map((sp) => ({
+        ...sp,
+        x: sp.baseX,
+        y: sp.baseY,
+        dx: 0,
+        dy: 0,
+      })),
+    ];
   }
 
   function loadLevel(num) {
@@ -920,25 +939,50 @@
 
   function updateMovingPlatforms(dt) {
     const player = WorldManager.player;
+    const clone = WorldManager.clones[0] || null;
+    const riders = [player, clone].filter(Boolean);
+
     for (const mp of WorldManager.movingPlatformStates) {
       const prevX = mp.x;
       const prevY = mp.y;
-      mp.phase += (mp.speed / Math.max(1, mp.range)) * dt * Math.PI;
-      const offset = (0.5 - 0.5 * Math.cos(mp.phase)) * mp.range;
-      mp.x = mp.axis === "x" ? mp.baseX + offset : mp.baseX;
-      mp.y = mp.axis === "y" ? mp.baseY + offset : mp.baseY;
+
+      if (mp.kind === "shifting") {
+        const state = WorldManager.interactableStates.get(mp.linkedInteractableId);
+        const active = Boolean(state && state.active);
+        const goalX = active ? mp.targetX : mp.baseX;
+        const goalY = active ? mp.targetY : mp.baseY;
+        mp.x = moveToward(mp.x, goalX, mp.speed * dt);
+        mp.y = moveToward(mp.y, goalY, mp.speed * dt);
+      } else {
+        mp.phase += (mp.speed / Math.max(1, mp.range)) * dt * Math.PI;
+        const offset = (0.5 - 0.5 * Math.cos(mp.phase)) * mp.range;
+        mp.x = mp.axis === "x" ? mp.baseX + offset : mp.baseX;
+        mp.y = mp.axis === "y" ? mp.baseY + offset : mp.baseY;
+      }
+
       mp.dx = mp.x - prevX;
       mp.dy = mp.y - prevY;
 
-      // Carry player smoothly when standing on this moving platform
-      if (player && player.onGround) {
+      for (const rider of riders) {
         const standingOn =
-          player.x + player.w > prevX &&
-          player.x < prevX + mp.w &&
-          Math.abs(player.y + player.h - prevY) <= 4;
+          rider.onGround &&
+          rider.x + rider.w > prevX &&
+          rider.x < prevX + mp.w &&
+          Math.abs(rider.y + rider.h - prevY) <= 5;
         if (standingOn) {
-          player.x += mp.dx;
-          player.y += mp.dy;
+          rider.x += mp.dx;
+          rider.y += mp.dy;
+        } else if (rider === player && Collision.rectsOverlap(rider, mp)) {
+          // Push player cleanly out if a moving/shifting platform sweeps into them
+          if (mp.dy < 0 && rider.y + rider.h <= prevY + 8) {
+            rider.y = mp.y - rider.h;
+            rider.vy = 0;
+            rider.onGround = true;
+          } else if (mp.dx > 0) {
+            rider.x = mp.x + mp.w;
+          } else if (mp.dx < 0) {
+            rider.x = mp.x - rider.w;
+          }
         }
       }
     }
@@ -1419,10 +1463,14 @@
 
   function renderMovingPlatforms(ctx) {
     for (const mp of WorldManager.movingPlatformStates) {
+      const isShifting = mp.kind === "shifting";
+      const mainCol = isShifting ? "#38bdf8" : "#f59e0b";
+      const lightCol = isShifting ? "#aef0ff" : "#fde68a";
+      const darkCol = isShifting ? "#0284c7" : "#b45309";
       pxRect(ctx, mp.x, mp.y, mp.w, mp.h, "#1e293b");
-      pxRect(ctx, mp.x + PX, mp.y + PX, mp.w - PX * 2, mp.h - PX * 2, "#f59e0b");
-      pxRect(ctx, mp.x + PX, mp.y + PX, mp.w - PX * 2, PX, "#fde68a");
-      pxRect(ctx, mp.x + PX * 3, mp.y + PX * 3, mp.w - PX * 6, PX, "#b45309");
+      pxRect(ctx, mp.x + PX, mp.y + PX, mp.w - PX * 2, mp.h - PX * 2, mainCol);
+      pxRect(ctx, mp.x + PX, mp.y + PX, mp.w - PX * 2, PX, lightCol);
+      pxRect(ctx, mp.x + PX * 3, mp.y + PX * 3, mp.w - PX * 6, PX, darkCol);
     }
   }
 
