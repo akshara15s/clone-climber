@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 15",
-    subtitle: "MOVING & SHIFTING PLATFORMS READY",
+    phase: "PHASE 16",
+    subtitle: "LEVEL 2 COUNTDOWN TIMER READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -214,6 +214,7 @@
     id: "LEVEL_02_SHIFTING_HEIGHTS",
     name: "SHIFTING HEIGHTS",
     theme: "twilight",
+    timeLimit: 75,
     spawnHint: Object.freeze({ x: 66, y: 480 }),
     goalHint: Object.freeze({ x: 114, y: 180 }),
     exitDoor: Object.freeze({ x: 96, y: 126, w: 36, h: 54 }),
@@ -555,6 +556,8 @@
       reachedExit: false,
     },
     levelTime: 0,
+    timeRemaining: 0,
+    timeExpired: false,
     completionTime: 0,
     score: 0,
     levelComplete: false,
@@ -603,6 +606,8 @@
     initInteractables();
     initObjectives();
     WorldManager.levelTime = 0;
+    WorldManager.timeRemaining = WorldManager.currentLevel.timeLimit || 0;
+    WorldManager.timeExpired = false;
     WorldManager.completionTime = 0;
     WorldManager.score = 0;
     WorldManager.levelComplete = false;
@@ -1044,6 +1049,7 @@
 
     if (
       !WorldManager.levelComplete &&
+      !WorldManager.timeExpired &&
       player &&
       lvl.exitDoor &&
       obj.createdClone &&
@@ -1060,8 +1066,14 @@
   function update(dt) {
     engine.elapsedTime += dt;
 
-    if (!WorldManager.levelComplete) {
+    if (!WorldManager.levelComplete && !WorldManager.timeExpired) {
       WorldManager.levelTime += dt;
+      if (WorldManager.currentLevel.timeLimit) {
+        WorldManager.timeRemaining = Math.max(0, WorldManager.timeRemaining - dt);
+        if (WorldManager.timeRemaining === 0) {
+          WorldManager.timeExpired = true;
+        }
+      }
     }
 
     if (InputManager.retryPressedThisFrame) {
@@ -1647,6 +1659,17 @@
   const CONTINUE_BTN = Object.freeze({ x: 360, y: 312, w: 240, h: 36 });
 
   function renderTutorialPrompts(ctx) {
+    if (WorldManager.timeExpired) {
+      pxRect(ctx, 255, 168, 450, 156, "rgba(15, 23, 42, 0.94)");
+      ctx.strokeStyle = "#ff4d6d";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(255, 168, 450, 156);
+      drawPixelText(ctx, "TIME EXPIRED!", 480, 206, 22, "#ff4d6d", "#0f172a");
+      drawPixelText(ctx, "COMPLETE THE PUZZLE BEFORE TIME RUNS OUT", 480, 240, 11, "#cbd5e1", "#0f172a");
+      drawPixelText(ctx, "PRESS [R] TO RETRY LEVEL 2", 480, 276, 12, "#fde68a", "#0f172a");
+      return;
+    }
+
     if (WorldManager.levelComplete) {
       pxRect(ctx, 255, 144, 450, 228, "rgba(15, 23, 42, 0.92)");
       ctx.strokeStyle = "#34d399";
@@ -1853,6 +1876,34 @@
         canSpawn ? "#a7f3d0" : "#94a3b8",
         "#0f172a"
       );
+    }
+
+    // Prominent Level 2 Countdown Timer & 30s / 10s Warning Effects
+    if (WorldManager.currentLevel.timeLimit) {
+      const rem = WorldManager.timeRemaining;
+      const isCrit = rem <= 10;
+      const isWarn = rem <= 30 && rem > 10;
+      const flash = isCrit ? Math.sin(engine.elapsedTime * 10) > 0 : isWarn ? Math.sin(engine.elapsedTime * 4) > 0 : false;
+
+      if (isCrit && !WorldManager.levelComplete && !WorldManager.timeExpired) {
+        ctx.save();
+        ctx.strokeStyle = flash ? "rgba(255, 77, 109, 0.55)" : "rgba(255, 77, 109, 0.2)";
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, w - 8, h - 8);
+        ctx.restore();
+      }
+
+      const timerW = 162;
+      const timerH = 30;
+      const tx = Math.round((w - timerW) * 0.5);
+      const ty = 94;
+      pxRect(ctx, tx, ty, timerW, timerH, palette.uiBg);
+      ctx.strokeStyle = isCrit ? "#ff4d6d" : isWarn ? "#fbbf24" : palette.uiBorder;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(tx, ty, timerW, timerH);
+
+      const textCol = isCrit ? (flash ? "#ffffff" : "#ff4d6d") : isWarn ? "#fde68a" : "#f8fafc";
+      drawPixelText(ctx, `TIME ${rem.toFixed(1)}s`, w * 0.5, ty + 15, 14, textCol, "#0f172a");
     }
 
     // Bottom-left stage label
