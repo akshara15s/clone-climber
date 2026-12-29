@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 24",
-    subtitle: "LEVEL 4 CLONE PUZZLES READY",
+    phase: "PHASE 25",
+    subtitle: "FINAL GAUNTLET & DISAPPEARING PLATFORMS",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -447,8 +447,19 @@
       Object.freeze({ id: "l4-step-1", x: 525, y: 405, w: 84, h: 21, kind: "floating", vines: [24] }),
       Object.freeze({ id: "l4-elev-right", x: 660, y: 270, w: 96, h: 21, kind: "floating", vines: [42] }),
       Object.freeze({ id: "l4-elev-mid", x: 510, y: 225, w: 90, h: 21, kind: "floating", vines: [30] }),
-      Object.freeze({ id: "l4-narrow-top", x: 240, y: 180, w: 84, h: 21, kind: "floating", vines: [36] }),
       Object.freeze({ id: "l4-summit", x: 45, y: 150, w: 135, h: 27, kind: "summit" }),
+    ]),
+    disappearingPlatforms: Object.freeze([
+      Object.freeze({
+        id: "l4-dis-top",
+        x: 240,
+        y: 180,
+        w: 84,
+        h: 21,
+        cycleDuration: 4.0,
+        activeDuration: 2.6,
+        phaseOffset: 0,
+      }),
     ]),
     movingPlatforms: Object.freeze([
       Object.freeze({
@@ -505,9 +516,20 @@
         range: 180,
         speed: 120,
       }),
+      Object.freeze({
+        id: "l4-saw-2",
+        baseX: 486,
+        baseY: 165,
+        w: 21,
+        h: 21,
+        axis: "y",
+        range: 105,
+        speed: 95,
+      }),
     ]),
     fallingHazards: Object.freeze([
       Object.freeze({ id: "l4-drop-1", x: 540, w: 18, h: 24, delay: 1.8, speed: 340 }),
+      Object.freeze({ id: "l4-drop-2", x: 315, w: 18, h: 24, delay: 2.4, speed: 340 }),
     ]),
     interactables: Object.freeze([
       Object.freeze({
@@ -785,6 +807,7 @@
     entities: [],
     clones: [],
     movingPlatformStates: [],
+    disappearingPlatformStates: [],
     movingHazardStates: [],
     fallingHazardStates: [],
     interactableStates: new Map(),
@@ -858,6 +881,16 @@
     }));
   }
 
+  function initDisappearingPlatforms() {
+    const list = WorldManager.currentLevel.disappearingPlatforms || [];
+    WorldManager.disappearingPlatformStates = list.map((dp) => ({
+      ...dp,
+      timer: dp.phaseOffset || 0,
+      solid: true,
+      warning: false,
+    }));
+  }
+
   function loadLevel(num) {
     WorldManager.currentLevelNumber = num;
     WorldManager.currentLevel =
@@ -866,6 +899,7 @@
     WorldManager.clones.length = 0;
     MovementRecorder.reset();
     initMovingPlatforms();
+    initDisappearingPlatforms();
     initHazards();
     initInteractables();
     initObjectives();
@@ -901,6 +935,7 @@
     const solids = [
       ...WorldManager.currentLevel.platforms,
       ...WorldManager.movingPlatformStates,
+      ...WorldManager.disappearingPlatformStates.filter((dp) => dp.solid),
     ];
     for (const plat of WorldManager.currentLevel.designatedPlatforms) {
       const linked = WorldManager.currentLevel.interactables.find((i) => i.linkedPlatformId === plat.id);
@@ -1375,6 +1410,14 @@
     }
   }
 
+  function updateDisappearingPlatforms(dt) {
+    for (const dp of WorldManager.disappearingPlatformStates) {
+      dp.timer = (dp.timer + dt) % dp.cycleDuration;
+      dp.solid = dp.timer < dp.activeDuration;
+      dp.warning = dp.solid && dp.timer >= dp.activeDuration - 0.7;
+    }
+  }
+
   function updateDynamicHazards(dt) {
     for (const mh of WorldManager.movingHazardStates) {
       mh.phase += (mh.speed / Math.max(1, mh.range)) * dt * Math.PI;
@@ -1422,6 +1465,7 @@
     }
 
     updateMovingPlatforms(dt);
+    updateDisappearingPlatforms(dt);
     updateDynamicHazards(dt);
 
     for (const c of engine.clouds) {
@@ -1870,6 +1914,29 @@
     }
   }
 
+  function renderDisappearingPlatforms(ctx) {
+    const flash = Math.sin(engine.elapsedTime * 16) > 0;
+    for (const dp of WorldManager.disappearingPlatformStates) {
+      if (dp.solid) {
+        if (dp.warning && !flash) {
+          ctx.save();
+          ctx.globalAlpha = 0.45;
+          renderFloatingPlatform(ctx, dp);
+          ctx.restore();
+        } else {
+          renderFloatingPlatform(ctx, dp);
+        }
+      } else {
+        ctx.save();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(dp.x + 1, dp.y + 1, dp.w - 2, dp.h - 2);
+        ctx.restore();
+      }
+    }
+  }
+
   function renderPlatforms(ctx) {
     for (const plat of WorldManager.currentLevel.platforms) {
       if (plat.kind === "ground") {
@@ -1880,6 +1947,7 @@
         renderFloatingPlatform(ctx, plat);
       }
     }
+    renderDisappearingPlatforms(ctx);
     renderMovingPlatforms(ctx);
     renderDesignatedPlatforms(ctx);
   }
