@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 16",
-    subtitle: "LEVEL 2 COUNTDOWN TIMER READY",
+    phase: "PHASE 17",
+    subtitle: "LEVEL 2 COMPLETE & LEVEL 3 UNLOCKED",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -553,6 +553,7 @@
       recordedMovement: false,
       createdClone: false,
       activatedSwitch: false,
+      usedShiftingPlatform: false,
       reachedExit: false,
     },
     levelTime: 0,
@@ -562,6 +563,7 @@
     score: 0,
     levelComplete: false,
     level2Unlocked: false,
+    level3Unlocked: false,
     camera: { x: 0, y: 0 },
   };
 
@@ -570,6 +572,7 @@
       recordedMovement: false,
       createdClone: false,
       activatedSwitch: false,
+      usedShiftingPlatform: false,
       reachedExit: false,
     };
   }
@@ -612,6 +615,7 @@
     WorldManager.score = 0;
     WorldManager.levelComplete = false;
     WorldManager.level2Unlocked = num === 2;
+    WorldManager.level3Unlocked = false;
   }
 
   function resetLevel() {
@@ -977,6 +981,9 @@
         if (standingOn) {
           rider.x += mp.dx;
           rider.y += mp.dy;
+          if (rider === player && mp.kind === "shifting") {
+            WorldManager.objectives.usedShiftingPlatform = true;
+          }
         } else if (rider === player && Collision.rectsOverlap(rider, mp)) {
           // Push player cleanly out if a moving/shifting platform sweeps into them
           if (mp.dy < 0 && rider.y + rider.h <= prevY + 8) {
@@ -1047,13 +1054,16 @@
       obj.activatedSwitch = true;
     }
 
+    const needsShift = WorldManager.currentLevelNumber === 2;
     if (
       !WorldManager.levelComplete &&
       !WorldManager.timeExpired &&
       player &&
       lvl.exitDoor &&
+      obj.recordedMovement &&
       obj.createdClone &&
       obj.activatedSwitch &&
+      (!needsShift || obj.usedShiftingPlatform) &&
       Collision.rectsOverlap(player, lvl.exitDoor)
     ) {
       obj.reachedExit = true;
@@ -1659,6 +1669,17 @@
   const CONTINUE_BTN = Object.freeze({ x: 360, y: 312, w: 240, h: 36 });
 
   function renderTutorialPrompts(ctx) {
+    if (WorldManager.level3Unlocked) {
+      pxRect(ctx, 240, 174, 480, 120, "rgba(15, 23, 42, 0.92)");
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(240, 174, 480, 120);
+      drawPixelText(ctx, "LEVEL 3 UNLOCKED!", 480, 210, 18, "#7dd3fc", "#0f172a");
+      drawPixelText(ctx, "READY FOR NEXT PHASE", 480, 240, 12, "#cbd5e1", "#0f172a");
+      drawPixelText(ctx, "PRESS [R] TO REPLAY LEVEL 2", 480, 268, 11, "#94a3b8", "#0f172a");
+      return;
+    }
+
     if (WorldManager.timeExpired) {
       pxRect(ctx, 255, 168, 450, 156, "rgba(15, 23, 42, 0.94)");
       ctx.strokeStyle = "#ff4d6d";
@@ -1706,12 +1727,13 @@
         "#0f172a"
       );
 
-      if (WorldManager.currentLevelNumber === 1) {
+      if (WorldManager.currentLevelNumber === 1 || WorldManager.currentLevelNumber === 2) {
+        const nextNum = WorldManager.currentLevelNumber + 1;
         pxRect(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, "#0284c7");
         ctx.strokeStyle = "#7dd3fc";
         ctx.lineWidth = 2;
         ctx.strokeRect(CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h);
-        drawPixelText(ctx, "CONTINUE TO LEVEL 2", 480, CONTINUE_BTN.y + 18, 12, "#ffffff", "#0f172a");
+        drawPixelText(ctx, `CONTINUE TO LEVEL ${nextNum}`, 480, CONTINUE_BTN.y + 18, 12, "#ffffff", "#0f172a");
       }
 
       drawPixelText(ctx, "PRESS [R] TO RETRY", 480, 358, 10, "#94a3b8", "#0f172a");
@@ -2136,7 +2158,7 @@
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     engine.canvas.addEventListener("click", (e) => {
-      if (!WorldManager.levelComplete || WorldManager.currentLevelNumber !== 1) return;
+      if (!WorldManager.levelComplete || WorldManager.level3Unlocked) return;
       const rect = engine.canvas.getBoundingClientRect();
       const cx = ((e.clientX - rect.left) / rect.width) * CONFIG.canvasWidth;
       const cy = ((e.clientY - rect.top) / rect.height) * CONFIG.canvasHeight;
@@ -2146,7 +2168,12 @@
         cy >= CONTINUE_BTN.y &&
         cy <= CONTINUE_BTN.y + CONTINUE_BTN.h
       ) {
-        loadLevel(2);
+        if (WorldManager.currentLevelNumber === 1) {
+          loadLevel(2);
+        } else if (WorldManager.currentLevelNumber === 2) {
+          WorldManager.level3Unlocked = true;
+          WorldManager.currentLevelNumber = 3;
+        }
       }
     });
 
