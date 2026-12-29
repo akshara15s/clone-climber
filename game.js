@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 25",
-    subtitle: "FINAL GAUNTLET & DISAPPEARING PLATFORMS",
+    phase: "PHASE 26",
+    subtitle: "FINAL EXIT PORTAL & VICTORY READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -827,6 +827,7 @@
     level2Unlocked: false,
     level3Unlocked: false,
     level4Unlocked: false,
+    gameVictory: false,
     camera: { x: 0, y: 0 },
   };
 
@@ -911,7 +912,8 @@
     WorldManager.levelComplete = false;
     WorldManager.level2Unlocked = num === 2;
     WorldManager.level3Unlocked = num === 3;
-    WorldManager.level4Unlocked = false;
+    WorldManager.level4Unlocked = num === 4;
+    WorldManager.gameVictory = false;
   }
 
   function resetLevel() {
@@ -2103,6 +2105,12 @@
     pxRect(ctx, door.x + PX * 2, door.y + PX * 2, door.w - PX * 4, door.h - PX * 2, unlocked ? "#10b981" : "#475569");
     if (unlocked) {
       pxRect(ctx, door.x + PX * 3, door.y + PX * 3, door.w - PX * 6, door.h - PX * 4, "#6ee7b7");
+      if (WorldManager.currentLevelNumber === 4) {
+        // Swirling celestial portal animation for the final exit
+        const pulse = Math.sin(engine.elapsedTime * 6) * PX;
+        pxRect(ctx, door.x + PX * 2, door.y + PX * 4 + pulse, door.w - PX * 4, PX * 2, "#38bdf8");
+        pxRect(ctx, door.x + PX * 4, door.y + PX * 8 - pulse, door.w - PX * 8, PX * 2, "#c084fc");
+      }
     }
     // Door handle / emblem
     pxRect(ctx, door.x + door.w - PX * 3, door.y + Math.floor(door.h * 0.5), PX, PX * 2, "#fde68a");
@@ -2111,7 +2119,18 @@
   const CONTINUE_BTN = Object.freeze({ x: 360, y: 312, w: 240, h: 36 });
 
   function renderTutorialPrompts(ctx) {
-    if (WorldManager.level4Unlocked) {
+    if (WorldManager.gameVictory) {
+      pxRect(ctx, 225, 162, 510, 144, "rgba(15, 23, 42, 0.94)");
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(225, 162, 510, 144);
+      drawPixelText(ctx, "VICTORY SEQUENCE READY!", 480, 202, 20, "#fde68a", "#0f172a");
+      drawPixelText(ctx, `FINAL SCORE: ${WorldManager.score}`, 480, 238, 14, "#6ee7b7", "#0f172a");
+      drawPixelText(ctx, "PRESS [R] TO REPLAY LEVEL 4", 480, 274, 11, "#94a3b8", "#0f172a");
+      return;
+    }
+
+    if (WorldManager.level4Unlocked && WorldManager.currentLevelNumber !== 4) {
       pxRect(ctx, 240, 174, 480, 120, "rgba(15, 23, 42, 0.92)");
       ctx.strokeStyle = "#38bdf8";
       ctx.lineWidth = 2;
@@ -2179,13 +2198,16 @@
         "#0f172a"
       );
 
-      if (WorldManager.currentLevelNumber >= 1 && WorldManager.currentLevelNumber <= 3) {
-        const nextNum = WorldManager.currentLevelNumber + 1;
+      if (WorldManager.currentLevelNumber >= 1 && WorldManager.currentLevelNumber <= 4) {
+        const label =
+          WorldManager.currentLevelNumber === 4
+            ? "CLAIM VICTORY"
+            : `CONTINUE TO LEVEL ${WorldManager.currentLevelNumber + 1}`;
         pxRect(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, "#0284c7");
         ctx.strokeStyle = "#7dd3fc";
         ctx.lineWidth = 2;
         ctx.strokeRect(CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h);
-        drawPixelText(ctx, `CONTINUE TO LEVEL ${nextNum}`, 480, CONTINUE_BTN.y + 18, 12, "#ffffff", "#0f172a");
+        drawPixelText(ctx, label, 480, CONTINUE_BTN.y + 18, 12, "#ffffff", "#0f172a");
       }
 
       drawPixelText(ctx, "PRESS [R] TO RETRY", 480, 358, 10, "#94a3b8", "#0f172a");
@@ -2630,6 +2652,8 @@
           loadLevel(3);
         } else if (WorldManager.currentLevelNumber === 3) {
           loadLevel(4);
+        } else if (WorldManager.currentLevelNumber === 4) {
+          WorldManager.gameVictory = true;
         }
       }
     });
