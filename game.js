@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 08",
-    subtitle: "ACCURATE CLONE REPLAY READY",
+    phase: "PHASE 09",
+    subtitle: "INTERACTIVE SWITCHES & PLATES READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -168,6 +168,45 @@
     waterBasins: Object.freeze([
       Object.freeze({ x: 270, y: 504, w: 60, h: 36 }),
       Object.freeze({ x: 630, y: 504, w: 60, h: 36 }),
+    ]),
+    interactables: Object.freeze([
+      Object.freeze({
+        id: "plate-center",
+        kind: "pressure_plate",
+        x: 450,
+        y: 474,
+        w: 36,
+        h: 6,
+        linkedPlatformId: "bridge-left",
+      }),
+      Object.freeze({
+        id: "switch-right",
+        kind: "switch",
+        x: 720,
+        y: 375,
+        w: 21,
+        h: 21,
+        linkedPlatformId: "elevated-step",
+        holdDuration: 4.0,
+      }),
+    ]),
+    designatedPlatforms: Object.freeze([
+      Object.freeze({
+        id: "bridge-left",
+        x: 270,
+        y: 480,
+        w: 60,
+        h: 12,
+        kind: "designated",
+      }),
+      Object.freeze({
+        id: "elevated-step",
+        x: 456,
+        y: 249,
+        w: 72,
+        h: 15,
+        kind: "designated",
+      }),
     ]),
     decorations: Object.freeze({
       trees: Object.freeze([
@@ -433,8 +472,33 @@
     player: null,
     entities: [],
     clones: [],
+    interactableStates: new Map(),
     camera: { x: 0, y: 0 },
   };
+
+  function initInteractables() {
+    WorldManager.interactableStates.clear();
+    for (const item of LEVEL_01.interactables) {
+      WorldManager.interactableStates.set(item.id, {
+        active: false,
+        activatedByClone: false,
+        timer: 0,
+        pulse: 0,
+      });
+    }
+  }
+
+  function getActiveSolids() {
+    const solids = [...WorldManager.currentLevel.platforms];
+    for (const plat of WorldManager.currentLevel.designatedPlatforms) {
+      const linked = LEVEL_01.interactables.find((i) => i.linkedPlatformId === plat.id);
+      const state = linked ? WorldManager.interactableStates.get(linked.id) : null;
+      if (state && state.active) {
+        solids.push(plat);
+      }
+    }
+    return solids;
+  }
 
   // ------------------------------------------------------------------------
   // 5. ENGINE STATE
@@ -605,7 +669,7 @@
     // Apply gravity
     player.vy = Math.min(player.vy + PLAYER_CONFIG.gravity * dt, PLAYER_CONFIG.maxFallSpeed);
 
-    const solids = WorldManager.currentLevel.platforms;
+    const solids = getActiveSolids();
 
     // Horizontal movement, solid collision & playable boundary clamping
     player.x += player.vx * dt;
@@ -733,6 +797,47 @@
     }
   }
 
+  function updateInteractables(dt) {
+    const player = WorldManager.player;
+    const clone = WorldManager.clones[0] || null;
+
+    for (const item of LEVEL_01.interactables) {
+      const state = WorldManager.interactableStates.get(item.id);
+      if (!state) continue;
+
+      const playerTouch = player ? Collision.rectsOverlap(player, item) : false;
+      const cloneTouch = clone ? Collision.rectsOverlap(clone, item) : false;
+
+      if (item.kind === "pressure_plate") {
+        const wasActive = state.active;
+        state.active = playerTouch || cloneTouch;
+        state.activatedByClone = cloneTouch;
+        if (state.active && !wasActive) {
+          state.pulse = 1.0;
+        }
+      } else if (item.kind === "switch") {
+        if (playerTouch || cloneTouch) {
+          if (!state.active) {
+            state.pulse = 1.0;
+          }
+          state.active = true;
+          state.activatedByClone = cloneTouch;
+          state.timer = item.holdDuration || 4.0;
+        } else if (state.timer > 0) {
+          state.timer = Math.max(0, state.timer - dt);
+          if (state.timer === 0) {
+            state.active = false;
+            state.activatedByClone = false;
+          }
+        }
+      }
+
+      if (state.pulse > 0) {
+        state.pulse = Math.max(0, state.pulse - dt * 2.5);
+      }
+    }
+  }
+
   function update(dt) {
     engine.elapsedTime += dt;
 
@@ -760,6 +865,7 @@
 
     updatePlayer(dt);
     updateClones(dt);
+    updateInteractables(dt);
   }
 
   // ------------------------------------------------------------------------
@@ -1053,6 +1159,75 @@
     pxRect(ctx, x + w - 12, y + PX, 9, 3, palette.goldLight);
   }
 
+  function renderDesignatedPlatforms(ctx) {
+    for (const plat of LEVEL_01.designatedPlatforms) {
+      const linked = LEVEL_01.interactables.find((i) => i.linkedPlatformId === plat.id);
+      const state = linked ? WorldManager.interactableStates.get(linked.id) : null;
+      const active = Boolean(state && state.active);
+      const byClone = Boolean(state && state.activatedByClone);
+
+      if (active) {
+        const mainCol = byClone ? "#38bdf8" : "#34d399";
+        const lightCol = byClone ? "#aef0ff" : "#a7f3d0";
+        pxRect(ctx, plat.x, plat.y, plat.w, plat.h, "#0f172a");
+        pxRect(ctx, plat.x + PX, plat.y + PX, plat.w - PX * 2, plat.h - PX * 2, mainCol);
+        pxRect(ctx, plat.x + PX, plat.y + PX, plat.w - PX * 2, PX, lightCol);
+      } else {
+        ctx.save();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.strokeRect(plat.x + 1, plat.y + 1, plat.w - 2, plat.h - 2);
+        ctx.restore();
+      }
+    }
+  }
+
+  function renderInteractables(ctx) {
+    for (const item of LEVEL_01.interactables) {
+      const state = WorldManager.interactableStates.get(item.id);
+      const active = Boolean(state && state.active);
+      const byClone = Boolean(state && state.activatedByClone);
+      const accent = byClone ? "#38bdf8" : "#34d399";
+
+      if (item.kind === "pressure_plate") {
+        const pressOffset = active ? PX : 0;
+        pxRect(ctx, item.x - PX, item.y + item.h - PX, item.w + PX * 2, PX, "#1e293b");
+        pxRect(
+          ctx,
+          item.x,
+          item.y + pressOffset,
+          item.w,
+          item.h - pressOffset,
+          active ? accent : "#f59e0b"
+        );
+      } else if (item.kind === "switch") {
+        pxRect(ctx, item.x, item.y, item.w, item.h, "#1e293b");
+        pxRect(
+          ctx,
+          item.x + PX,
+          item.y + PX,
+          item.w - PX * 2,
+          item.h - PX * 2,
+          active ? accent : "#f59e0b"
+        );
+        pxRect(ctx, item.x + PX * 2, item.y + PX * 2, PX * 3, PX * 3, active ? "#ffffff" : "#fde68a");
+      }
+
+      // Visual feedback pulse ring when activated
+      if (state && state.pulse > 0) {
+        ctx.save();
+        ctx.strokeStyle = byClone
+          ? `rgba(56, 189, 248, ${state.pulse.toFixed(2)})`
+          : `rgba(52, 211, 153, ${state.pulse.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        const pad = Math.round((1 - state.pulse) * 12);
+        ctx.strokeRect(item.x - pad, item.y - pad, item.w + pad * 2, item.h + pad * 2);
+        ctx.restore();
+      }
+    }
+  }
+
   function renderPlatforms(ctx) {
     for (const plat of LEVEL_01.platforms) {
       if (plat.kind === "ground") {
@@ -1063,6 +1238,7 @@
         renderFloatingPlatform(ctx, plat);
       }
     }
+    renderDesignatedPlatforms(ctx);
   }
 
   // ------------------------------------------------------------------------
@@ -1394,6 +1570,7 @@
     renderBackgroundScenery(ctx);
     renderWaterBasins(ctx);
     renderPlatforms(ctx);
+    renderInteractables(ctx);
     renderDecorations(ctx);
     renderClones(ctx);
     renderPlayer(ctx);
@@ -1468,6 +1645,7 @@
   function init() {
     initCanvas();
     InputManager.init();
+    initInteractables();
     WorldManager.player = createPlayer(LEVEL_01.spawnHint);
     initClouds();
     initBirds();
