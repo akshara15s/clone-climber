@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 18",
-    subtitle: "LEVEL 3: ECHOES OF DANGER",
+    phase: "PHASE 19",
+    subtitle: "LEVEL 3 HAZARDS & WARNINGS READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -371,6 +371,22 @@
       Object.freeze({ id: "l3-haz-2", x: 540, y: 516, w: 270, h: 24 }),
       Object.freeze({ id: "l3-haz-3", x: 558, y: 318, w: 30, h: 12 }),
     ]),
+    movingHazards: Object.freeze([
+      Object.freeze({
+        id: "l3-saw-1",
+        baseX: 285,
+        baseY: 360,
+        w: 21,
+        h: 21,
+        axis: "x",
+        range: 210,
+        speed: 110,
+      }),
+    ]),
+    fallingHazards: Object.freeze([
+      Object.freeze({ id: "l3-drop-1", x: 390, w: 18, h: 24, delay: 1.5, speed: 320 }),
+      Object.freeze({ id: "l3-drop-2", x: 645, w: 18, h: 24, delay: 3.0, speed: 320 }),
+    ]),
     interactables: Object.freeze([
       Object.freeze({
         id: "plate-3a",
@@ -632,6 +648,8 @@
     entities: [],
     clones: [],
     movingPlatformStates: [],
+    movingHazardStates: [],
+    fallingHazardStates: [],
     interactableStates: new Map(),
     objectives: {
       recordedMovement: false,
@@ -683,6 +701,25 @@
     ];
   }
 
+  function initHazards() {
+    const mh = WorldManager.currentLevel.movingHazards || [];
+    WorldManager.movingHazardStates = mh.map((h) => ({
+      ...h,
+      x: h.baseX,
+      y: h.baseY,
+      phase: 0,
+    }));
+
+    const fh = WorldManager.currentLevel.fallingHazards || [];
+    WorldManager.fallingHazardStates = fh.map((h) => ({
+      ...h,
+      y: -h.h,
+      timer: h.delay,
+      warning: false,
+      falling: false,
+    }));
+  }
+
   function loadLevel(num) {
     WorldManager.currentLevelNumber = num;
     WorldManager.currentLevel = num === 3 ? LEVEL_03 : num === 2 ? LEVEL_02 : LEVEL_01;
@@ -690,6 +727,7 @@
     WorldManager.clones.length = 0;
     MovementRecorder.reset();
     initMovingPlatforms();
+    initHazards();
     initInteractables();
     initObjectives();
     WorldManager.levelTime = 0;
@@ -925,9 +963,13 @@
       }
     }
 
-    // Check hazards (respawn at spawnHint on touch)
-    const hazards = WorldManager.currentLevel.hazards || [];
-    for (const haz of hazards) {
+    // Check hazards (static spikes, moving obstacles, falling hazards)
+    const allHazards = [
+      ...(WorldManager.currentLevel.hazards || []),
+      ...WorldManager.movingHazardStates,
+      ...WorldManager.fallingHazardStates.filter((h) => h.falling),
+    ];
+    for (const haz of allHazards) {
       if (Collision.rectsOverlap(player, haz)) {
         player.x = WorldManager.currentLevel.spawnHint.x;
         player.y = WorldManager.currentLevel.spawnHint.y - player.h;
@@ -1172,6 +1214,35 @@
     }
   }
 
+  function updateDynamicHazards(dt) {
+    for (const mh of WorldManager.movingHazardStates) {
+      mh.phase += (mh.speed / Math.max(1, mh.range)) * dt * Math.PI;
+      const offset = (0.5 - 0.5 * Math.cos(mh.phase)) * mh.range;
+      mh.x = mh.axis === "x" ? mh.baseX + offset : mh.baseX;
+      mh.y = mh.axis === "y" ? mh.baseY + offset : mh.baseY;
+    }
+
+    for (const fh of WorldManager.fallingHazardStates) {
+      if (fh.falling) {
+        fh.y += fh.speed * dt;
+        if (fh.y > CONFIG.canvasHeight) {
+          fh.y = -fh.h;
+          fh.falling = false;
+          fh.warning = false;
+          fh.timer = 2.0;
+        }
+      } else {
+        fh.timer -= dt;
+        fh.warning = fh.timer <= 1.0 && fh.timer > 0;
+        if (fh.timer <= 0) {
+          fh.falling = true;
+          fh.warning = false;
+          fh.y = 0;
+        }
+      }
+    }
+  }
+
   function update(dt) {
     engine.elapsedTime += dt;
 
@@ -1190,6 +1261,7 @@
     }
 
     updateMovingPlatforms(dt);
+    updateDynamicHazards(dt);
 
     for (const c of engine.clouds) {
       c.x += c.speed * dt;
@@ -1368,6 +1440,26 @@
       pxRect(ctx, haz.x, haz.y + PX, haz.w, haz.h - PX, pulse ? "#e11d48" : "#be123c");
       for (let sx = haz.x; sx < haz.x + haz.w - PX; sx += PX * 4) {
         pxRect(ctx, sx + PX, haz.y - PX, PX * 2, PX, "#fda4af");
+      }
+    }
+
+    // Moving hazards + warning indicator
+    for (const mh of WorldManager.movingHazardStates) {
+      pxRect(ctx, mh.x, mh.y, mh.w, mh.h, "#4c0519");
+      pxRect(ctx, mh.x + PX, mh.y + PX, mh.w - PX * 2, mh.h - PX * 2, pulse ? "#ff4d6d" : "#e11d48");
+      pxRect(ctx, mh.x + PX * 2, mh.y + PX * 2, PX * 3, PX * 3, "#fda4af");
+      drawPixelText(ctx, "!", mh.x + mh.w * 0.5, mh.y - 10, 11, "#ff4d6d", "#0f172a");
+    }
+
+    // Falling hazards + top-lane warning indicator
+    for (const fh of WorldManager.fallingHazardStates) {
+      if (fh.warning) {
+        drawPixelText(ctx, "!", fh.x + fh.w * 0.5, 48, 14, pulse ? "#ff4d6d" : "#fde68a", "#0f172a");
+      }
+      if (fh.falling) {
+        pxRect(ctx, fh.x, fh.y, fh.w, fh.h, "#4c0519");
+        pxRect(ctx, fh.x + PX, fh.y + PX, fh.w - PX * 2, fh.h - PX * 2, "#ff4d6d");
+        pxRect(ctx, fh.x + PX * 2, fh.y + fh.h - PX * 2, PX * 2, PX * 2, "#fda4af");
       }
     }
   }
