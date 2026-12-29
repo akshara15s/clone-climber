@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 09",
-    subtitle: "INTERACTIVE SWITCHES & PLATES READY",
+    phase: "PHASE 10",
+    subtitle: "GAMEPLAY HUD READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -1422,31 +1422,97 @@
     drawPixelText(ctx, `${CONFIG.code}  •  ${CONFIG.phase}`, cx, by + 11, 12, palette.uiSub, "#0f172a");
   }
 
-  function renderMinimalTelemetry(ctx) {
+  function renderGameplayHUD(ctx) {
     const { canvasWidth: w, canvasHeight: h, palette } = CONFIG;
 
-    pxRect(ctx, 12, 12, 120, 21, palette.uiBg);
+    // Top-left loop status pill
+    pxRect(ctx, 12, 12, 114, 21, palette.uiBg);
     pxRect(ctx, 21, 19, 6, 6, palette.statusOnline);
-    drawPixelText(ctx, "LOOP 60HZ", 78, 23, 11, palette.uiText, "#0f172a");
+    drawPixelText(ctx, "LOOP 60HZ", 75, 23, 11, palette.uiText, "#0f172a");
 
-    const recSec = MovementRecorder.getBufferDuration().toFixed(1);
-    pxRect(ctx, w - 132, 12, 120, 21, palette.uiBg);
-    pxRect(ctx, w - 123, 19, 6, 6, "#ff4d6d");
-    drawPixelText(ctx, `REC ${recSec}s`, w - 66, 23, 11, palette.uiText, "#0f172a");
+    // Top-right Clone & Recording HUD panel
+    const panelW = 216;
+    const panelH = 60;
+    const px = w - panelW - 12;
+    const py = 12;
+    pxRect(ctx, px, py, panelW, panelH, palette.uiBg);
+    ctx.strokeStyle = palette.uiBorder;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px, py, panelW, panelH);
 
-    if (WorldManager.clones.length > 0) {
-      const rem = Math.max(0, WorldManager.clones[0].sequence.duration - WorldManager.clones[0].elapsed).toFixed(1);
-      pxRect(ctx, w - 132, 39, 120, 21, palette.uiBg);
-      pxRect(ctx, w - 123, 46, 6, 6, "#38bdf8");
-      drawPixelText(ctx, `CLONE ${rem}s`, w - 66, 50, 11, "#7dd3fc", "#0f172a");
+    // 1. Recording status + 4.0s fill bar + READY indicator
+    const recSec = MovementRecorder.getBufferDuration();
+    const recRatio = Math.min(1, recSec / MovementRecorder.maxDuration);
+    const recReady = MovementRecorder.frames.length > 0 && recSec >= 0.4;
+
+    pxRect(ctx, px + 9, py + 11, 6, 6, "#ff4d6d");
+    drawPixelText(ctx, `REC ${recSec.toFixed(1)}s`, px + 54, py + 14, 10, palette.uiText, "#0f172a");
+
+    // Recording progress bar
+    const barX = px + 96;
+    const barW = 66;
+    pxRect(ctx, barX, py + 11, barW, 6, "#1e293b");
+    pxRect(ctx, barX, py + 11, Math.round(barW * recRatio), 6, recReady ? "#34d399" : "#f59e0b");
+
+    // Ready indicator badge
+    drawPixelText(
+      ctx,
+      recReady ? "READY" : "WAIT",
+      px + 189,
+      py + 14,
+      9,
+      recReady ? "#34d399" : "#94a3b8",
+      "#0f172a"
+    );
+
+    // 2. Clone availability & replay progress bar
+    const activeClone = WorldManager.clones[0] || null;
+    if (activeClone) {
+      const dur = Math.max(0.01, activeClone.sequence.duration);
+      const rem = Math.max(0, dur - activeClone.elapsed);
+      const replayRatio = Math.min(1, activeClone.elapsed / dur);
+
+      pxRect(ctx, px + 9, py + 38, 6, 6, "#38bdf8");
+      drawPixelText(ctx, `REPLAY ${rem.toFixed(1)}s`, px + 60, py + 41, 10, "#7dd3fc", "#0f172a");
+      pxRect(ctx, barX + 12, py + 38, barW - 12, 6, "#1e293b");
+      pxRect(ctx, barX + 12, py + 38, Math.round((barW - 12) * replayRatio), 6, "#38bdf8");
+      drawPixelText(ctx, "BUSY", px + 189, py + 41, 9, "#38bdf8", "#0f172a");
+    } else {
+      const canSpawn = recReady;
+      pxRect(ctx, px + 9, py + 38, 6, 6, canSpawn ? "#34d399" : "#64748b");
+      drawPixelText(
+        ctx,
+        canSpawn ? "CLONE: READY [C]" : "CLONE: RECORDING",
+        px + 114,
+        py + 41,
+        10,
+        canSpawn ? "#a7f3d0" : "#94a3b8",
+        "#0f172a"
+      );
     }
 
-    const label = `${w}x${h}  FPS ${engine.fps}`;
-    pxRect(ctx, w - 144, h - 27, 132, 18, palette.uiBg);
-    drawPixelText(ctx, label, w - 78, h - 18, 10, palette.uiSub, "#0f172a");
+    // Bottom-left stage label
+    pxRect(ctx, 12, h - 27, 138, 18, palette.uiBg);
+    drawPixelText(ctx, LEVEL_01.name, 81, h - 18, 10, palette.uiText, "#0f172a");
 
-    pxRect(ctx, 12, h - 27, 150, 18, palette.uiBg);
-    drawPixelText(ctx, LEVEL_01.name, 87, h - 18, 10, palette.uiText, "#0f172a");
+    // Bottom-center on-screen controls instructions
+    const instrW = 504;
+    const instrX = Math.round((w - instrW) * 0.5);
+    pxRect(ctx, instrX, h - 27, instrW, 18, palette.uiBg);
+    drawPixelText(
+      ctx,
+      "MOVE: A/D or ARROWS   |   JUMP: W / UP / SPACE   |   CLONE: C",
+      w * 0.5,
+      h - 18,
+      10,
+      palette.uiSub,
+      "#0f172a"
+    );
+
+    // Bottom-right resolution & FPS
+    const label = `${w}x${h}  FPS ${engine.fps}`;
+    pxRect(ctx, w - 138, h - 27, 126, 18, palette.uiBg);
+    drawPixelText(ctx, label, w - 75, h - 18, 10, palette.uiSub, "#0f172a");
   }
 
   function renderClones(ctx) {
@@ -1576,7 +1642,7 @@
     renderPlayer(ctx);
     renderAmbientParticles(ctx);
     renderTitleBanner(ctx);
-    renderMinimalTelemetry(ctx);
+    renderGameplayHUD(ctx);
   }
 
   // ------------------------------------------------------------------------
