@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 13",
-    subtitle: "LEVEL COMPLETION & SCORE READY",
+    phase: "PHASE 14",
+    subtitle: "LEVEL 2: SHIFTING HEIGHTS",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -204,6 +204,115 @@
       tufts: Object.freeze([
         30, 120, 228, 300, 444, 510, 600, 744, 840,
       ]),
+    }),
+  });
+
+  // ------------------------------------------------------------------------
+  // 3B. LEVEL 2: SHIFTING HEIGHTS (Twilight theme, moving platforms & clone switches)
+  // ------------------------------------------------------------------------
+  const LEVEL_02 = Object.freeze({
+    id: "LEVEL_02_SHIFTING_HEIGHTS",
+    name: "SHIFTING HEIGHTS",
+    theme: "twilight",
+    spawnHint: Object.freeze({ x: 66, y: 480 }),
+    goalHint: Object.freeze({ x: 114, y: 180 }),
+    exitDoor: Object.freeze({ x: 96, y: 126, w: 36, h: 54 }),
+    platforms: Object.freeze([
+      Object.freeze({ id: "l2-ground-left", x: 0, y: 480, w: 240, h: 60, kind: "ground" }),
+      Object.freeze({ id: "l2-ground-right", x: 720, y: 480, w: 240, h: 60, kind: "ground" }),
+      Object.freeze({ id: "l2-elev-left", x: 60, y: 345, w: 150, h: 24, kind: "floating", vines: [30, 114] }),
+      Object.freeze({ id: "l2-elev-mid", x: 330, y: 270, w: 144, h: 24, kind: "floating", vines: [24, 108] }),
+      Object.freeze({ id: "l2-summit", x: 60, y: 180, w: 180, h: 27, kind: "summit" }),
+    ]),
+    movingPlatforms: Object.freeze([
+      Object.freeze({
+        id: "l2-move-low",
+        baseX: 300,
+        baseY: 450,
+        w: 120,
+        h: 21,
+        axis: "x",
+        range: 240,
+        speed: 75,
+        kind: "moving",
+      }),
+      Object.freeze({
+        id: "l2-move-vert",
+        baseX: 780,
+        baseY: 240,
+        w: 108,
+        h: 21,
+        axis: "y",
+        range: 180,
+        speed: 65,
+        kind: "moving",
+      }),
+    ]),
+    waterBasins: Object.freeze([
+      Object.freeze({ x: 240, y: 504, w: 480, h: 36 }),
+    ]),
+    interactables: Object.freeze([
+      Object.freeze({
+        id: "plate-2a",
+        kind: "pressure_plate",
+        x: 840,
+        y: 474,
+        w: 42,
+        h: 6,
+        linkedPlatformId: "bridge-2a",
+      }),
+      Object.freeze({
+        id: "plate-2b",
+        kind: "pressure_plate",
+        x: 375,
+        y: 264,
+        w: 42,
+        h: 6,
+        linkedPlatformId: "bridge-2b",
+      }),
+    ]),
+    designatedPlatforms: Object.freeze([
+      Object.freeze({
+        id: "bridge-2a",
+        x: 510,
+        y: 270,
+        w: 150,
+        h: 15,
+        kind: "designated",
+      }),
+      Object.freeze({
+        id: "bridge-2b",
+        x: 240,
+        y: 210,
+        w: 90,
+        h: 15,
+        kind: "designated",
+      }),
+    ]),
+    decorations: Object.freeze({
+      trees: Object.freeze([
+        { x: 36, y: 480, scale: 1 },
+        { x: 924, y: 480, scale: 2 },
+      ]),
+      bushes: Object.freeze([
+        { x: 150, y: 480, w: 48, berries: true },
+        { x: 744, y: 480, w: 48, berries: false },
+      ]),
+      flowers: Object.freeze([
+        { x: 120, y: 345, color: "coral" },
+        { x: 438, y: 270, color: "yellow" },
+      ]),
+      mushrooms: Object.freeze([
+        { x: 180, y: 180 },
+      ]),
+      signposts: Object.freeze([]),
+      crates: Object.freeze([
+        { x: 750, y: 480, size: 24 },
+      ]),
+      ruinPillars: Object.freeze([
+        { x: 192, y: 480, h: 33 },
+      ]),
+      tufts: Object.freeze([24, 96, 132, 732, 810, 894]),
     }),
   });
 
@@ -428,6 +537,7 @@
     player: null,
     entities: [],
     clones: [],
+    movingPlatformStates: [],
     interactableStates: new Map(),
     objectives: {
       recordedMovement: false,
@@ -452,23 +562,41 @@
     };
   }
 
-  function resetLevel() {
-    WorldManager.currentLevelNumber = 1;
-    WorldManager.player = createPlayer(LEVEL_01.spawnHint);
+  function initMovingPlatforms() {
+    const list = WorldManager.currentLevel.movingPlatforms || [];
+    WorldManager.movingPlatformStates = list.map((mp) => ({
+      ...mp,
+      x: mp.baseX,
+      y: mp.baseY,
+      dx: 0,
+      dy: 0,
+      phase: 0,
+    }));
+  }
+
+  function loadLevel(num) {
+    WorldManager.currentLevelNumber = num;
+    WorldManager.currentLevel = num === 2 ? LEVEL_02 : LEVEL_01;
+    WorldManager.player = createPlayer(WorldManager.currentLevel.spawnHint);
     WorldManager.clones.length = 0;
     MovementRecorder.reset();
+    initMovingPlatforms();
     initInteractables();
     initObjectives();
     WorldManager.levelTime = 0;
     WorldManager.completionTime = 0;
     WorldManager.score = 0;
     WorldManager.levelComplete = false;
-    WorldManager.level2Unlocked = false;
+    WorldManager.level2Unlocked = num === 2;
+  }
+
+  function resetLevel() {
+    loadLevel(WorldManager.currentLevelNumber);
   }
 
   function initInteractables() {
     WorldManager.interactableStates.clear();
-    for (const item of LEVEL_01.interactables) {
+    for (const item of WorldManager.currentLevel.interactables) {
       WorldManager.interactableStates.set(item.id, {
         active: false,
         activatedByClone: false,
@@ -479,9 +607,12 @@
   }
 
   function getActiveSolids() {
-    const solids = [...WorldManager.currentLevel.platforms];
+    const solids = [
+      ...WorldManager.currentLevel.platforms,
+      ...WorldManager.movingPlatformStates,
+    ];
     for (const plat of WorldManager.currentLevel.designatedPlatforms) {
-      const linked = LEVEL_01.interactables.find((i) => i.linkedPlatformId === plat.id);
+      const linked = WorldManager.currentLevel.interactables.find((i) => i.linkedPlatformId === plat.id);
       const state = linked ? WorldManager.interactableStates.get(linked.id) : null;
       if (state && state.active) {
         solids.push(plat);
@@ -684,8 +815,8 @@
 
     // Respawn at spawn point if player falls into a water gap
     if (player.y > CONFIG.canvasHeight + 40) {
-      player.x = LEVEL_01.spawnHint.x;
-      player.y = LEVEL_01.spawnHint.y - player.h;
+      player.x = WorldManager.currentLevel.spawnHint.x;
+      player.y = WorldManager.currentLevel.spawnHint.y - player.h;
       player.vx = 0;
       player.vy = 0;
       player.coyoteTimer = 0;
@@ -787,11 +918,38 @@
     }
   }
 
+  function updateMovingPlatforms(dt) {
+    const player = WorldManager.player;
+    for (const mp of WorldManager.movingPlatformStates) {
+      const prevX = mp.x;
+      const prevY = mp.y;
+      mp.phase += (mp.speed / Math.max(1, mp.range)) * dt * Math.PI;
+      const offset = (0.5 - 0.5 * Math.cos(mp.phase)) * mp.range;
+      mp.x = mp.axis === "x" ? mp.baseX + offset : mp.baseX;
+      mp.y = mp.axis === "y" ? mp.baseY + offset : mp.baseY;
+      mp.dx = mp.x - prevX;
+      mp.dy = mp.y - prevY;
+
+      // Carry player smoothly when standing on this moving platform
+      if (player && player.onGround) {
+        const standingOn =
+          player.x + player.w > prevX &&
+          player.x < prevX + mp.w &&
+          Math.abs(player.y + player.h - prevY) <= 4;
+        if (standingOn) {
+          player.x += mp.dx;
+          player.y += mp.dy;
+        }
+      }
+    }
+  }
+
   function updateInteractables(dt) {
     const player = WorldManager.player;
     const clone = WorldManager.clones[0] || null;
+    const lvl = WorldManager.currentLevel;
 
-    for (const item of LEVEL_01.interactables) {
+    for (const item of lvl.interactables) {
       const state = WorldManager.interactableStates.get(item.id);
       if (!state) continue;
 
@@ -827,7 +985,7 @@
       }
     }
 
-    // Check Exit Door completion (requires clone + switch objectives)
+    // Check Exit Door completion
     const obj = WorldManager.objectives;
     if (MovementRecorder.getBufferDuration() >= 0.4) {
       obj.recordedMovement = true;
@@ -835,18 +993,18 @@
     if (WorldManager.clones.length > 0) {
       obj.createdClone = true;
     }
-    const plateState = WorldManager.interactableStates.get("plate-echo");
-    if (plateState && plateState.active) {
+    const anySwitchActive = Array.from(WorldManager.interactableStates.values()).some((s) => s.active);
+    if (anySwitchActive) {
       obj.activatedSwitch = true;
     }
 
     if (
       !WorldManager.levelComplete &&
       player &&
-      LEVEL_01.exitDoor &&
+      lvl.exitDoor &&
       obj.createdClone &&
       obj.activatedSwitch &&
-      Collision.rectsOverlap(player, LEVEL_01.exitDoor)
+      Collision.rectsOverlap(player, lvl.exitDoor)
     ) {
       obj.reachedExit = true;
       WorldManager.levelComplete = true;
@@ -858,13 +1016,15 @@
   function update(dt) {
     engine.elapsedTime += dt;
 
-    if (!WorldManager.levelComplete && !WorldManager.level2Unlocked) {
+    if (!WorldManager.levelComplete) {
       WorldManager.levelTime += dt;
     }
 
     if (InputManager.retryPressedThisFrame) {
       resetLevel();
     }
+
+    updateMovingPlatforms(dt);
 
     for (const c of engine.clouds) {
       c.x += c.speed * dt;
@@ -898,7 +1058,10 @@
   // ------------------------------------------------------------------------
   function renderSky(ctx) {
     const { canvasWidth: w, canvasHeight: h, palette } = CONFIG;
-    const bands = palette.skyBands;
+    const isTwilight = WorldManager.currentLevel.theme === "twilight";
+    const bands = isTwilight
+      ? ["#2a1447", "#482163", "#733273", "#a8466a", "#d66b51", "#f09c56", "#fcc977"]
+      : palette.skyBands;
     const bandHeights = [72, 72, 78, 84, 78, 78, h - 462];
 
     let curY = 0;
@@ -1033,7 +1196,7 @@
     const { palette } = CONFIG;
     const waveShift = Math.floor(engine.elapsedTime * 3) % 2;
 
-    for (const basin of LEVEL_01.waterBasins) {
+    for (const basin of WorldManager.currentLevel.waterBasins) {
       const { x, y, w, h } = basin;
       pxRect(ctx, x, y + 6, w, h - 6, palette.waterMid);
       pxRect(ctx, x, y + 18, w, h - 18, palette.waterDeep);
@@ -1185,8 +1348,9 @@
   }
 
   function renderDesignatedPlatforms(ctx) {
-    for (const plat of LEVEL_01.designatedPlatforms) {
-      const linked = LEVEL_01.interactables.find((i) => i.linkedPlatformId === plat.id);
+    const lvl = WorldManager.currentLevel;
+    for (const plat of lvl.designatedPlatforms) {
+      const linked = lvl.interactables.find((i) => i.linkedPlatformId === plat.id);
       const state = linked ? WorldManager.interactableStates.get(linked.id) : null;
       const active = Boolean(state && state.active);
       const byClone = Boolean(state && state.activatedByClone);
@@ -1209,7 +1373,7 @@
   }
 
   function renderInteractables(ctx) {
-    for (const item of LEVEL_01.interactables) {
+    for (const item of WorldManager.currentLevel.interactables) {
       const state = WorldManager.interactableStates.get(item.id);
       const active = Boolean(state && state.active);
       const byClone = Boolean(state && state.activatedByClone);
@@ -1253,8 +1417,17 @@
     }
   }
 
+  function renderMovingPlatforms(ctx) {
+    for (const mp of WorldManager.movingPlatformStates) {
+      pxRect(ctx, mp.x, mp.y, mp.w, mp.h, "#1e293b");
+      pxRect(ctx, mp.x + PX, mp.y + PX, mp.w - PX * 2, mp.h - PX * 2, "#f59e0b");
+      pxRect(ctx, mp.x + PX, mp.y + PX, mp.w - PX * 2, PX, "#fde68a");
+      pxRect(ctx, mp.x + PX * 3, mp.y + PX * 3, mp.w - PX * 6, PX, "#b45309");
+    }
+  }
+
   function renderPlatforms(ctx) {
-    for (const plat of LEVEL_01.platforms) {
+    for (const plat of WorldManager.currentLevel.platforms) {
       if (plat.kind === "ground") {
         renderGroundPlatform(ctx, plat);
       } else if (plat.kind === "summit") {
@@ -1263,6 +1436,7 @@
         renderFloatingPlatform(ctx, plat);
       }
     }
+    renderMovingPlatforms(ctx);
     renderDesignatedPlatforms(ctx);
   }
 
@@ -1405,11 +1579,11 @@
   }
 
   function renderExitDoor(ctx) {
-    const door = LEVEL_01.exitDoor;
+    const door = WorldManager.currentLevel.exitDoor;
     if (!door) return;
 
-    const plateState = WorldManager.interactableStates.get("plate-echo");
-    const unlocked = Boolean(plateState && plateState.active) || WorldManager.levelComplete;
+    const anyActive = Array.from(WorldManager.interactableStates.values()).some((s) => s.active);
+    const unlocked = anyActive || WorldManager.levelComplete;
 
     // Door frame
     pxRect(ctx, door.x - PX, door.y - PX, door.w + PX * 2, door.h + PX, "#1e293b");
@@ -1425,25 +1599,22 @@
   const CONTINUE_BTN = Object.freeze({ x: 360, y: 312, w: 240, h: 36 });
 
   function renderTutorialPrompts(ctx) {
-    if (WorldManager.level2Unlocked) {
-      pxRect(ctx, 240, 174, 480, 120, "rgba(15, 23, 42, 0.92)");
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(240, 174, 480, 120);
-      drawPixelText(ctx, "LEVEL 2 UNLOCKED!", 480, 210, 18, "#7dd3fc", "#0f172a");
-      drawPixelText(ctx, "READY FOR NEXT PHASE", 480, 240, 12, "#cbd5e1", "#0f172a");
-      drawPixelText(ctx, "PRESS [R] TO REPLAY LEVEL 1", 480, 268, 11, "#94a3b8", "#0f172a");
-      return;
-    }
-
     if (WorldManager.levelComplete) {
       pxRect(ctx, 255, 144, 450, 228, "rgba(15, 23, 42, 0.92)");
       ctx.strokeStyle = "#34d399";
       ctx.lineWidth = 2;
       ctx.strokeRect(255, 144, 450, 228);
 
-      drawPixelText(ctx, "LEVEL 1 COMPLETE!", 480, 176, 20, "#6ee7b7", "#0f172a");
-      drawPixelText(ctx, LEVEL_01.name, 480, 204, 12, "#bae6fd", "#0f172a");
+      drawPixelText(
+        ctx,
+        `LEVEL ${WorldManager.currentLevelNumber} COMPLETE!`,
+        480,
+        176,
+        20,
+        "#6ee7b7",
+        "#0f172a"
+      );
+      drawPixelText(ctx, WorldManager.currentLevel.name, 480, 204, 12, "#bae6fd", "#0f172a");
 
       drawPixelText(
         ctx,
@@ -1464,14 +1635,15 @@
         "#0f172a"
       );
 
-      // Continue to Level 2 button
-      pxRect(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, "#0284c7");
-      ctx.strokeStyle = "#7dd3fc";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h);
-      drawPixelText(ctx, "CONTINUE TO LEVEL 2", 480, CONTINUE_BTN.y + 18, 12, "#ffffff", "#0f172a");
+      if (WorldManager.currentLevelNumber === 1) {
+        pxRect(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, "#0284c7");
+        ctx.strokeStyle = "#7dd3fc";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h);
+        drawPixelText(ctx, "CONTINUE TO LEVEL 2", 480, CONTINUE_BTN.y + 18, 12, "#ffffff", "#0f172a");
+      }
 
-      drawPixelText(ctx, "OR PRESS [R] TO RETRY", 480, 358, 10, "#94a3b8", "#0f172a");
+      drawPixelText(ctx, "PRESS [R] TO RETRY", 480, 358, 10, "#94a3b8", "#0f172a");
       return;
     }
 
@@ -1524,7 +1696,7 @@
   }
 
   function renderDecorations(ctx) {
-    const dec = LEVEL_01.decorations;
+    const dec = WorldManager.currentLevel.decorations;
 
     for (const p of dec.ruinPillars) renderRuinPillar(ctx, p);
     for (const t of dec.trees) renderPineTree(ctx, t.x, t.y, t.scale);
@@ -1637,7 +1809,7 @@
 
     // Bottom-left stage label
     pxRect(ctx, 12, h - 27, 138, 18, palette.uiBg);
-    drawPixelText(ctx, LEVEL_01.name, 81, h - 18, 10, palette.uiText, "#0f172a");
+    drawPixelText(ctx, WorldManager.currentLevel.name, 81, h - 18, 10, palette.uiText, "#0f172a");
 
     // Bottom-center on-screen controls instructions
     const instrW = 504;
@@ -1857,8 +2029,7 @@
   function init() {
     initCanvas();
     InputManager.init();
-    initInteractables();
-    WorldManager.player = createPlayer(LEVEL_01.spawnHint);
+    loadLevel(1);
     initClouds();
     initBirds();
     initAmbientParticles();
@@ -1866,7 +2037,7 @@
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     engine.canvas.addEventListener("click", (e) => {
-      if (!WorldManager.levelComplete || WorldManager.level2Unlocked) return;
+      if (!WorldManager.levelComplete || WorldManager.currentLevelNumber !== 1) return;
       const rect = engine.canvas.getBoundingClientRect();
       const cx = ((e.clientX - rect.left) / rect.width) * CONFIG.canvasWidth;
       const cy = ((e.clientY - rect.top) / rect.height) * CONFIG.canvasHeight;
@@ -1876,8 +2047,7 @@
         cy >= CONTINUE_BTN.y &&
         cy <= CONTINUE_BTN.y + CONTINUE_BTN.h
       ) {
-        WorldManager.level2Unlocked = true;
-        WorldManager.currentLevelNumber = 2;
+        loadLevel(2);
       }
     });
 
