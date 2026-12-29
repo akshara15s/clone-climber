@@ -1545,7 +1545,7 @@
         if (touching) {
           state.active = true;
           state.activatedByClone = cloneTouch;
-          state.timer = WorldManager.currentLevelNumber === 1 ? 2.5 : 0;
+          state.timer = WorldManager.currentLevelNumber === 2 ? 5.0 : WorldManager.currentLevelNumber === 1 ? 2.5 : 0;
           if (!wasActive) state.pulse = 1.0;
         } else if (state.timer > 0) {
           state.timer = Math.max(0, state.timer - dt);
