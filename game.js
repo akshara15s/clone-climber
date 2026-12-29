@@ -713,17 +713,29 @@
     maxDuration: 4.0,
     frames: [],
     lastSequence: null,
-    recording: true,
+    recording: false,
+    recordStartTime: 0,
     startedNotified: false,
     completedNotified: false,
 
+    startRecording(time) {
+      this.frames.length = 0;
+      this.recording = true;
+      this.recordStartTime = time;
+      this.startedNotified = true;
+      this.completedNotified = false;
+      showPopup("RECORDING STARTED (PRESS [C] TO STOP)", "#ff4d6d", 2.0);
+    },
+
+    stopAndCreateSequence() {
+      this.recording = false;
+      this.completedNotified = true;
+      showPopup("RECORDING COMPLETED — CLONE ACTIVE!", "#6ee7b7", 1.8);
+      return this.createReplaySequence();
+    },
+
     recordFrame(player, time, jumpStarted) {
       if (!this.recording || !player) return;
-
-      if (!this.startedNotified && this.frames.length === 0) {
-        this.startedNotified = true;
-        showPopup("RECORDING STARTED", "#fde68a");
-      }
 
       this.frames.push({
         t: time,
@@ -737,16 +749,6 @@
         jumpStarted: Boolean(jumpStarted),
         animState: player.animState,
       });
-
-      const cutoff = time - this.maxDuration;
-      while (this.frames.length > 0 && this.frames[0].t < cutoff) {
-        this.frames.shift();
-      }
-
-      if (!this.completedNotified && this.getBufferDuration() >= 3.9) {
-        this.completedNotified = true;
-        showPopup("RECORDING COMPLETED (4.0s READY)", "#6ee7b7");
-      }
     },
 
     createReplaySequence() {
@@ -784,6 +786,8 @@
 
     reset() {
       this.frames.length = 0;
+      this.recording = false;
+      this.recordStartTime = 0;
       this.startedNotified = false;
       this.completedNotified = false;
     },
@@ -911,16 +915,16 @@
   const PLAYER_CONFIG = Object.freeze({
     width: 24,
     height: 30,
-    moveSpeed: 225,
-    groundAccel: 1800,
-    groundDecel: 2100,
-    airAccel: 1300,
-    airDecel: 750,
+    moveSpeed: 245,
+    groundAccel: 2600,
+    groundDecel: 3000,
+    airAccel: 2000,
+    airDecel: 1200,
     jumpVelocity: -680,
     gravity: 1400,
-    maxFallSpeed: 620,
-    coyoteTime: 0.11,
-    jumpBufferTime: 0.12,
+    maxFallSpeed: 640,
+    coyoteTime: 0.12,
+    jumpBufferTime: 0.14,
   });
 
   function createPlayer(spawn) {
@@ -1362,38 +1366,44 @@
     }
     player.animTimer += dt;
 
-    // Record frame into rolling 4-second movement buffer
+    // Record frame if actively recording
     MovementRecorder.recordFrame(player, engine.elapsedTime, jumpStarted);
 
-    // Spawn temporary clone on C press (only one active clone at a time)
+    // Toggle recording on C press, or auto-finish after 4.0s to spawn clone at exact start
+    const recFull = MovementRecorder.recording && MovementRecorder.getBufferDuration() >= MovementRecorder.maxDuration;
     if (InputManager.clonePressedThisFrame && WorldManager.clones.length === 0) {
-      const sequence = MovementRecorder.createReplaySequence();
-      if (sequence.frameCount > 1 && sequence.duration > 0.05) {
-        AudioSystem.playClone();
-        spawnFxBurst(player.x + player.w * 0.5, player.y + player.h * 0.5, "#38bdf8", 10);
-        showPopup("CLONE CREATED!", "#7dd3fc");
-        const first = sequence.frames[0];
-        const tooClose = Math.abs(first.x - player.x) < 12 && Math.abs(first.y - player.y) < 12;
-        const spawnX = tooClose
-          ? Math.max(0, Math.min(CONFIG.canvasWidth - PLAYER_CONFIG.width, first.x - player.facing * 28))
-          : first.x;
-        WorldManager.clones.push({
-          x: spawnX,
-          y: first.y,
-          w: PLAYER_CONFIG.width,
-          h: PLAYER_CONFIG.height,
-          vx: first.vx,
-          vy: first.vy,
-          facing: first.facing,
-          onGround: first.onGround,
-          animState: first.animState,
-          animTimer: 0,
-          landingTimer: 0,
-          elapsed: 0,
-          frameIndex: 0,
-          sequence,
-        });
+      if (!MovementRecorder.recording) {
+        MovementRecorder.startRecording(engine.elapsedTime);
+      } else {
+        spawnCloneFromRecording();
       }
+    } else if (recFull && WorldManager.clones.length === 0) {
+      spawnCloneFromRecording();
+    }
+  }
+
+  function spawnCloneFromRecording() {
+    const sequence = MovementRecorder.stopAndCreateSequence();
+    if (sequence.frameCount > 1 && sequence.duration > 0.05) {
+      AudioSystem.playClone();
+      const first = sequence.frames[0];
+      spawnFxBurst(first.x + PLAYER_CONFIG.width * 0.5, first.y + PLAYER_CONFIG.height * 0.5, "#38bdf8", 12);
+      WorldManager.clones.push({
+        x: first.x,
+        y: first.y,
+        w: PLAYER_CONFIG.width,
+        h: PLAYER_CONFIG.height,
+        vx: first.vx,
+        vy: first.vy,
+        facing: first.facing,
+        onGround: first.onGround,
+        animState: first.animState,
+        animTimer: 0,
+        landingTimer: 0,
+        elapsed: 0,
+        frameIndex: 0,
+        sequence,
+      });
     }
   }
 
@@ -1517,8 +1527,9 @@
       const state = WorldManager.interactableStates.get(item.id);
       if (!state) continue;
 
-      const playerTouch = player ? Collision.rectsOverlap(player, item) : false;
-      const cloneTouch = clone ? Collision.rectsOverlap(clone, item) : false;
+      const touchBox = { x: item.x - 4, y: item.y - 6, w: item.w + 8, h: item.h + 8 };
+      const playerTouch = player ? Collision.rectsOverlap(player, touchBox) : false;
+      const cloneTouch = clone ? Collision.rectsOverlap(clone, touchBox) : false;
 
       // Enforce sequence requirement if item depends on a prior switch/plate
       const reqState = item.requiresId ? WorldManager.interactableStates.get(item.requiresId) : null;
@@ -1579,17 +1590,19 @@
     const p4c = isLevel4 ? WorldManager.interactableStates.get("plate-4c") : null;
     const seqOk = (!isLevel3 || Boolean(s3b && s3b.active)) && (!isLevel4 || Boolean(p4c && p4c.active));
 
+    const exitTouch =
+      (player && Collision.rectsOverlap(player, lvl.exitDoor)) ||
+      (WorldManager.clones[0] && Collision.rectsOverlap(WorldManager.clones[0], lvl.exitDoor));
     if (
       !WorldManager.levelComplete &&
       !WorldManager.timeExpired &&
-      player &&
       lvl.exitDoor &&
       obj.recordedMovement &&
       obj.createdClone &&
       obj.activatedSwitch &&
       seqOk &&
       (!needsShift || obj.usedShiftingPlatform) &&
-      Collision.rectsOverlap(player, lvl.exitDoor)
+      exitTouch
     ) {
       obj.reachedExit = true;
       WorldManager.levelComplete = true;
@@ -2623,28 +2636,37 @@
     ctx.lineWidth = 2;
     ctx.strokeRect(px, py, panelW, panelH);
 
-    // 1. Recording status + 4.0s fill bar + READY indicator
+    // 1. Recording status + 4.0s fill bar + flashing RECORDING indicator
     const recSec = MovementRecorder.getBufferDuration();
     const recRatio = Math.min(1, recSec / MovementRecorder.maxDuration);
-    const recReady = MovementRecorder.frames.length > 0 && recSec >= 0.4;
+    const isRec = MovementRecorder.recording;
+    const recFlash = isRec && Math.sin(engine.elapsedTime * 12) > 0;
 
-    pxRect(ctx, px + 9, py + 11, 6, 6, "#ff4d6d");
-    drawPixelText(ctx, `REC ${recSec.toFixed(1)}s`, px + 54, py + 14, 10, palette.uiText, "#0f172a");
+    pxRect(ctx, px + 9, py + 11, 6, 6, isRec ? (recFlash ? "#ff4d6d" : "#fbbf24") : "#64748b");
+    drawPixelText(
+      ctx,
+      isRec ? `REC ${recSec.toFixed(1)}s` : "PRESS [C]",
+      px + 54,
+      py + 14,
+      10,
+      isRec ? "#ff4d6d" : palette.uiText,
+      "#0f172a"
+    );
 
     // Recording progress bar
     const barX = px + 96;
     const barW = 66;
     pxRect(ctx, barX, py + 11, barW, 6, "#1e293b");
-    pxRect(ctx, barX, py + 11, Math.round(barW * recRatio), 6, recReady ? "#34d399" : "#f59e0b");
+    pxRect(ctx, barX, py + 11, Math.round(barW * recRatio), 6, isRec ? "#ff4d6d" : "#34d399");
 
-    // Ready indicator badge
+    // Ready / Recording indicator badge
     drawPixelText(
       ctx,
-      recReady ? "READY" : "WAIT",
+      isRec ? "REC" : "IDLE",
       px + 189,
       py + 14,
       9,
-      recReady ? "#34d399" : "#94a3b8",
+      isRec ? "#ff4d6d" : "#94a3b8",
       "#0f172a"
     );
 
@@ -2661,15 +2683,15 @@
       pxRect(ctx, barX + 12, py + 38, Math.round((barW - 12) * replayRatio), 6, "#38bdf8");
       drawPixelText(ctx, "BUSY", px + 189, py + 41, 9, "#38bdf8", "#0f172a");
     } else {
-      const canSpawn = recReady;
-      pxRect(ctx, px + 9, py + 38, 6, 6, canSpawn ? "#34d399" : "#64748b");
+      const text = isRec ? "RECORDING... [C] STOP" : "CLONE: PRESS [C]";
+      pxRect(ctx, px + 9, py + 38, 6, 6, isRec ? "#ff4d6d" : "#34d399");
       drawPixelText(
         ctx,
-        canSpawn ? "CLONE: READY [C]" : "CLONE: RECORDING",
+        text,
         px + 114,
         py + 41,
         10,
-        canSpawn ? "#a7f3d0" : "#94a3b8",
+        isRec ? "#fde68a" : "#a7f3d0",
         "#0f172a"
       );
     }
@@ -2798,6 +2820,16 @@
     const leftLegY = isWalk ? (walkFrame === 1 ? -PX : walkFrame === 3 ? PX : 0) : isJump ? -PX : 0;
     const rightLegY = isWalk ? (walkFrame === 3 ? -PX : walkFrame === 1 ? PX : 0) : isJump ? (player.vy < 0 ? -PX : PX) : 0;
     const scarfLift = isJump ? (player.vy < 0 ? PX : -PX) : isWalk && walkFrame % 2 === 1 ? -PX : 0;
+
+    // Glowing red outline around player while actively recording
+    if (MovementRecorder.recording) {
+      const flash = Math.sin(engine.elapsedTime * 12) > 0;
+      ctx.save();
+      ctx.strokeStyle = flash ? "#ff4d6d" : "#fde68a";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x - 3, y - 3 + bobY, player.w + 6, player.h + 6 - bobY);
+      ctx.restore();
+    }
 
     // Subtle ground shadow when standing on a platform
     if (player.onGround) {
