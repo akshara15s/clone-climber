@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 26",
-    subtitle: "FINAL EXIT PORTAL & VICTORY READY",
+    phase: "PHASE 27",
+    subtitle: "FULL GAME FLOW & VICTORY READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -123,13 +123,10 @@
   // ------------------------------------------------------------------------
   const GameState = Object.freeze({
     BOOT: "BOOT",
-    LEVEL_PREVIEW: "LEVEL_PREVIEW",
-    // Reserved for future phases:
-    // TITLE: "TITLE",
-    // PLAYING: "PLAYING",
-    // PAUSED: "PAUSED",
-    // STAGE_CLEAR: "STAGE_CLEAR",
-    // GAME_OVER: "GAME_OVER",
+    PLAYING: "PLAYING",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
+    VICTORY: "VICTORY",
+    GAME_OVER: "GAME_OVER",
   });
 
   // ------------------------------------------------------------------------
@@ -910,10 +907,11 @@
     WorldManager.completionTime = 0;
     WorldManager.score = 0;
     WorldManager.levelComplete = false;
-    WorldManager.level2Unlocked = num === 2;
-    WorldManager.level3Unlocked = num === 3;
-    WorldManager.level4Unlocked = num === 4;
+    WorldManager.level2Unlocked = num >= 2;
+    WorldManager.level3Unlocked = num >= 3;
+    WorldManager.level4Unlocked = num >= 4;
     WorldManager.gameVictory = false;
+    engine.state = GameState.PLAYING;
   }
 
   function resetLevel() {
@@ -1409,6 +1407,12 @@
         ? Math.round(WorldManager.timeRemaining * 15)
         : Math.max(0, Math.round(500 - WorldManager.completionTime * 10));
       WorldManager.score = Math.max(100, WorldManager.score + 1000 + timeBonus);
+      if (WorldManager.currentLevelNumber === 4) {
+        WorldManager.gameVictory = true;
+        engine.state = GameState.VICTORY;
+      } else {
+        engine.state = GameState.LEVEL_COMPLETE;
+      }
     }
   }
 
@@ -2116,101 +2120,74 @@
     pxRect(ctx, door.x + door.w - PX * 3, door.y + Math.floor(door.h * 0.5), PX, PX * 2, "#fde68a");
   }
 
-  const CONTINUE_BTN = Object.freeze({ x: 360, y: 312, w: 240, h: 36 });
+  const CONTINUE_BTN = Object.freeze({ x: 360, y: 298, w: 240, h: 34 });
+  const SECONDARY_BTN = Object.freeze({ x: 360, y: 340, w: 240, h: 30 });
 
   function renderTutorialPrompts(ctx) {
-    if (WorldManager.gameVictory) {
-      pxRect(ctx, 225, 162, 510, 144, "rgba(15, 23, 42, 0.94)");
+    if (engine.state === GameState.VICTORY) {
+      pxRect(ctx, 225, 138, 510, 246, "rgba(15, 23, 42, 0.94)");
       ctx.strokeStyle = "#fde68a";
       ctx.lineWidth = 3;
-      ctx.strokeRect(225, 162, 510, 144);
-      drawPixelText(ctx, "VICTORY SEQUENCE READY!", 480, 202, 20, "#fde68a", "#0f172a");
-      drawPixelText(ctx, `FINAL SCORE: ${WorldManager.score}`, 480, 238, 14, "#6ee7b7", "#0f172a");
-      drawPixelText(ctx, "PRESS [R] TO REPLAY LEVEL 4", 480, 274, 11, "#94a3b8", "#0f172a");
+      ctx.strokeRect(225, 138, 510, 246);
+      drawPixelText(ctx, "VICTORY! ALL 4 LEVELS COMPLETE", 480, 172, 18, "#fde68a", "#0f172a");
+      drawPixelText(ctx, "CLONE CLIMBER G0034 MASTERED", 480, 200, 12, "#bae6fd", "#0f172a");
+      drawPixelText(ctx, `FINAL TIME: ${WorldManager.completionTime.toFixed(2)}s`, 480, 232, 13, "#cbd5e1", "#0f172a");
+      drawPixelText(ctx, `FINAL SCORE: ${WorldManager.score}`, 480, 260, 15, "#6ee7b7", "#0f172a");
+      drawPixelText(ctx, "PROGRESS: 4 / 4 LEVELS", 480, 282, 11, "#94a3b8", "#0f172a");
+
+      pxRect(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, "#059669");
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h);
+      drawPixelText(ctx, "PLAY AGAIN (LEVEL 1)", 480, CONTINUE_BTN.y + 17, 12, "#ffffff", "#0f172a");
       return;
     }
 
-    if (WorldManager.level4Unlocked && WorldManager.currentLevelNumber !== 4) {
-      pxRect(ctx, 240, 174, 480, 120, "rgba(15, 23, 42, 0.92)");
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(240, 174, 480, 120);
-      drawPixelText(ctx, "LEVEL 4 UNLOCKED!", 480, 210, 18, "#7dd3fc", "#0f172a");
-      drawPixelText(ctx, "READY FOR NEXT PHASE", 480, 240, 12, "#cbd5e1", "#0f172a");
-      drawPixelText(ctx, "PRESS [R] TO REPLAY LEVEL 3", 480, 268, 11, "#94a3b8", "#0f172a");
-      return;
-    }
-    if (WorldManager.level3Unlocked) {
-      pxRect(ctx, 240, 174, 480, 120, "rgba(15, 23, 42, 0.92)");
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(240, 174, 480, 120);
-      drawPixelText(ctx, "LEVEL 3 UNLOCKED!", 480, 210, 18, "#7dd3fc", "#0f172a");
-      drawPixelText(ctx, "READY FOR NEXT PHASE", 480, 240, 12, "#cbd5e1", "#0f172a");
-      drawPixelText(ctx, "PRESS [R] TO REPLAY LEVEL 2", 480, 268, 11, "#94a3b8", "#0f172a");
-      return;
-    }
-
-    if (WorldManager.timeExpired) {
-      pxRect(ctx, 255, 168, 450, 156, "rgba(15, 23, 42, 0.94)");
+    if (engine.state === GameState.GAME_OVER) {
+      pxRect(ctx, 240, 138, 480, 246, "rgba(15, 23, 42, 0.94)");
       ctx.strokeStyle = "#ff4d6d";
       ctx.lineWidth = 3;
-      ctx.strokeRect(255, 168, 450, 156);
-      drawPixelText(ctx, "TIME EXPIRED!", 480, 206, 22, "#ff4d6d", "#0f172a");
-      drawPixelText(ctx, "COMPLETE THE PUZZLE BEFORE TIME RUNS OUT", 480, 240, 11, "#cbd5e1", "#0f172a");
-      drawPixelText(ctx, "PRESS [R] TO RETRY LEVEL 2", 480, 276, 12, "#fde68a", "#0f172a");
+      ctx.strokeRect(240, 138, 480, 246);
+      drawPixelText(ctx, "GAME OVER — TIME EXPIRED", 480, 174, 18, "#ff4d6d", "#0f172a");
+      drawPixelText(ctx, `LEVEL ${WorldManager.currentLevelNumber}: ${WorldManager.currentLevel.name}`, 480, 204, 12, "#cbd5e1", "#0f172a");
+      drawPixelText(ctx, `SCORE: ${WorldManager.score}  |  PROGRESS: ${WorldManager.currentLevelNumber}/4`, 480, 240, 12, "#fde68a", "#0f172a");
+
+      pxRect(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, "#0284c7");
+      ctx.strokeStyle = "#7dd3fc";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h);
+      drawPixelText(ctx, "RETRY LEVEL", 480, CONTINUE_BTN.y + 17, 12, "#ffffff", "#0f172a");
+
+      pxRect(ctx, SECONDARY_BTN.x, SECONDARY_BTN.y, SECONDARY_BTN.w, SECONDARY_BTN.h, "#334155");
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(SECONDARY_BTN.x, SECONDARY_BTN.y, SECONDARY_BTN.w, SECONDARY_BTN.h);
+      drawPixelText(ctx, "PLAY AGAIN (LEVEL 1)", 480, SECONDARY_BTN.y + 15, 11, "#e2e8f0", "#0f172a");
       return;
     }
 
-    if (WorldManager.levelComplete) {
-      pxRect(ctx, 255, 144, 450, 228, "rgba(15, 23, 42, 0.92)");
+    if (engine.state === GameState.LEVEL_COMPLETE) {
+      pxRect(ctx, 255, 138, 450, 246, "rgba(15, 23, 42, 0.94)");
       ctx.strokeStyle = "#34d399";
       ctx.lineWidth = 2;
-      ctx.strokeRect(255, 144, 450, 228);
+      ctx.strokeRect(255, 138, 450, 246);
 
-      drawPixelText(
-        ctx,
-        `LEVEL ${WorldManager.currentLevelNumber} COMPLETE!`,
-        480,
-        176,
-        20,
-        "#6ee7b7",
-        "#0f172a"
-      );
-      drawPixelText(ctx, WorldManager.currentLevel.name, 480, 204, 12, "#bae6fd", "#0f172a");
+      drawPixelText(ctx, `LEVEL ${WorldManager.currentLevelNumber} COMPLETE!`, 480, 170, 20, "#6ee7b7", "#0f172a");
+      drawPixelText(ctx, WorldManager.currentLevel.name, 480, 198, 12, "#bae6fd", "#0f172a");
+      drawPixelText(ctx, `TIME: ${WorldManager.completionTime.toFixed(2)}s  |  SCORE: ${WorldManager.score}`, 480, 232, 13, "#fde68a", "#0f172a");
+      drawPixelText(ctx, `LEVEL PROGRESS: ${WorldManager.currentLevelNumber} / 4`, 480, 260, 11, "#cbd5e1", "#0f172a");
 
-      drawPixelText(
-        ctx,
-        `TIME: ${WorldManager.completionTime.toFixed(2)}s`,
-        480,
-        240,
-        14,
-        "#fde68a",
-        "#0f172a"
-      );
-      drawPixelText(
-        ctx,
-        `SCORE: ${WorldManager.score}`,
-        480,
-        270,
-        15,
-        "#ffffff",
-        "#0f172a"
-      );
+      pxRect(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, "#0284c7");
+      ctx.strokeStyle = "#7dd3fc";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h);
+      drawPixelText(ctx, `CONTINUE TO LEVEL ${WorldManager.currentLevelNumber + 1}`, 480, CONTINUE_BTN.y + 17, 12, "#ffffff", "#0f172a");
 
-      if (WorldManager.currentLevelNumber >= 1 && WorldManager.currentLevelNumber <= 4) {
-        const label =
-          WorldManager.currentLevelNumber === 4
-            ? "CLAIM VICTORY"
-            : `CONTINUE TO LEVEL ${WorldManager.currentLevelNumber + 1}`;
-        pxRect(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, "#0284c7");
-        ctx.strokeStyle = "#7dd3fc";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h);
-        drawPixelText(ctx, label, 480, CONTINUE_BTN.y + 18, 12, "#ffffff", "#0f172a");
-      }
-
-      drawPixelText(ctx, "PRESS [R] TO RETRY", 480, 358, 10, "#94a3b8", "#0f172a");
+      pxRect(ctx, SECONDARY_BTN.x, SECONDARY_BTN.y, SECONDARY_BTN.w, SECONDARY_BTN.h, "#334155");
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(SECONDARY_BTN.x, SECONDARY_BTN.y, SECONDARY_BTN.w, SECONDARY_BTN.h);
+      drawPixelText(ctx, "RETRY LEVEL", 480, SECONDARY_BTN.y + 15, 11, "#e2e8f0", "#0f172a");
       return;
     }
 
@@ -2632,29 +2609,33 @@
     initClouds();
     initBirds();
     initAmbientParticles();
-    engine.state = GameState.LEVEL_PREVIEW;
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     engine.canvas.addEventListener("click", (e) => {
-      if (!WorldManager.levelComplete || WorldManager.level4Unlocked) return;
+      if (engine.state === GameState.PLAYING) return;
       const rect = engine.canvas.getBoundingClientRect();
       const cx = ((e.clientX - rect.left) / rect.width) * CONFIG.canvasWidth;
       const cy = ((e.clientY - rect.top) / rect.height) * CONFIG.canvasHeight;
-      if (
+
+      const hitPrimary =
         cx >= CONTINUE_BTN.x &&
         cx <= CONTINUE_BTN.x + CONTINUE_BTN.w &&
         cy >= CONTINUE_BTN.y &&
-        cy <= CONTINUE_BTN.y + CONTINUE_BTN.h
-      ) {
-        if (WorldManager.currentLevelNumber === 1) {
-          loadLevel(2);
-        } else if (WorldManager.currentLevelNumber === 2) {
-          loadLevel(3);
-        } else if (WorldManager.currentLevelNumber === 3) {
-          loadLevel(4);
-        } else if (WorldManager.currentLevelNumber === 4) {
-          WorldManager.gameVictory = true;
-        }
+        cy <= CONTINUE_BTN.y + CONTINUE_BTN.h;
+      const hitSecondary =
+        cx >= SECONDARY_BTN.x &&
+        cx <= SECONDARY_BTN.x + SECONDARY_BTN.w &&
+        cy >= SECONDARY_BTN.y &&
+        cy <= SECONDARY_BTN.y + SECONDARY_BTN.h;
+
+      if (engine.state === GameState.LEVEL_COMPLETE) {
+        if (hitPrimary) loadLevel(WorldManager.currentLevelNumber + 1);
+        else if (hitSecondary) resetLevel();
+      } else if (engine.state === GameState.GAME_OVER) {
+        if (hitPrimary) resetLevel();
+        else if (hitSecondary) loadLevel(1);
+      } else if (engine.state === GameState.VICTORY && hitPrimary) {
+        loadLevel(1);
       }
     });
 
