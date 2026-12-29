@@ -916,8 +916,8 @@
     groundDecel: 2100,
     airAccel: 1300,
     airDecel: 750,
-    jumpVelocity: -640,
-    gravity: 1450,
+    jumpVelocity: -680,
+    gravity: 1400,
     maxFallSpeed: 620,
     coyoteTime: 0.11,
     jumpBufferTime: 0.12,
@@ -1291,7 +1291,7 @@
 
     // Variable jump height when jump key is released early
     if (!InputManager.isJump() && player.vy < -220) {
-      player.vy *= 0.72;
+      player.vy *= 0.85;
     }
 
     // Apply gravity
