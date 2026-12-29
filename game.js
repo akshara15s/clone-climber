@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 21",
-    subtitle: "SCORE & COUNTDOWN CHALLENGE READY",
+    phase: "PHASE 22",
+    subtitle: "LEVEL 3 COMPLETE & LEVEL 4 UNLOCKED",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -346,7 +346,7 @@
       Object.freeze({ id: "l3-elev-1", x: 360, y: 330, w: 84, h: 21, kind: "floating", vines: [18] }),
       Object.freeze({ id: "l3-elev-2", x: 540, y: 330, w: 84, h: 21, kind: "floating", vines: [54] }),
       Object.freeze({ id: "l3-elev-3", x: 720, y: 255, w: 90, h: 21, kind: "floating", vines: [30] }),
-      Object.freeze({ id: "l3-elev-4", x: 450, y: 195, w: 96, h: 21, kind: "floating", vines: [42] }),
+      Object.freeze({ id: "l3-elev-4", x: 480, y: 195, w: 120, h: 21, kind: "floating", vines: [42] }),
       Object.freeze({ id: "l3-summit", x: 60, y: 165, w: 132, h: 27, kind: "summit" }),
     ]),
     movingPlatforms: Object.freeze([]),
@@ -669,6 +669,7 @@
     levelComplete: false,
     level2Unlocked: false,
     level3Unlocked: false,
+    level4Unlocked: false,
     camera: { x: 0, y: 0 },
   };
 
@@ -740,7 +741,8 @@
     WorldManager.score = 0;
     WorldManager.levelComplete = false;
     WorldManager.level2Unlocked = num === 2;
-    WorldManager.level3Unlocked = false;
+    WorldManager.level3Unlocked = num === 3;
+    WorldManager.level4Unlocked = false;
   }
 
   function resetLevel() {
@@ -1902,6 +1904,16 @@
   const CONTINUE_BTN = Object.freeze({ x: 360, y: 312, w: 240, h: 36 });
 
   function renderTutorialPrompts(ctx) {
+    if (WorldManager.level4Unlocked) {
+      pxRect(ctx, 240, 174, 480, 120, "rgba(15, 23, 42, 0.92)");
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(240, 174, 480, 120);
+      drawPixelText(ctx, "LEVEL 4 UNLOCKED!", 480, 210, 18, "#7dd3fc", "#0f172a");
+      drawPixelText(ctx, "READY FOR NEXT PHASE", 480, 240, 12, "#cbd5e1", "#0f172a");
+      drawPixelText(ctx, "PRESS [R] TO REPLAY LEVEL 3", 480, 268, 11, "#94a3b8", "#0f172a");
+      return;
+    }
     if (WorldManager.level3Unlocked) {
       pxRect(ctx, 240, 174, 480, 120, "rgba(15, 23, 42, 0.92)");
       ctx.strokeStyle = "#38bdf8";
@@ -1960,7 +1972,7 @@
         "#0f172a"
       );
 
-      if (WorldManager.currentLevelNumber === 1 || WorldManager.currentLevelNumber === 2) {
+      if (WorldManager.currentLevelNumber >= 1 && WorldManager.currentLevelNumber <= 3) {
         const nextNum = WorldManager.currentLevelNumber + 1;
         pxRect(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, "#0284c7");
         ctx.strokeStyle = "#7dd3fc";
@@ -2395,7 +2407,7 @@
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     engine.canvas.addEventListener("click", (e) => {
-      if (!WorldManager.levelComplete || WorldManager.level3Unlocked) return;
+      if (!WorldManager.levelComplete || WorldManager.level4Unlocked) return;
       const rect = engine.canvas.getBoundingClientRect();
       const cx = ((e.clientX - rect.left) / rect.width) * CONFIG.canvasWidth;
       const cy = ((e.clientY - rect.top) / rect.height) * CONFIG.canvasHeight;
@@ -2409,6 +2421,9 @@
           loadLevel(2);
         } else if (WorldManager.currentLevelNumber === 2) {
           loadLevel(3);
+        } else if (WorldManager.currentLevelNumber === 3) {
+          WorldManager.level4Unlocked = true;
+          WorldManager.currentLevelNumber = 4;
         }
       }
     });
