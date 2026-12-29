@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 17",
-    subtitle: "LEVEL 2 COMPLETE & LEVEL 3 UNLOCKED",
+    phase: "PHASE 18",
+    subtitle: "LEVEL 3: ECHOES OF DANGER",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -327,6 +327,90 @@
   });
 
   // ------------------------------------------------------------------------
+  // 3C. LEVEL 3: ECHOES OF DANGER (Dark atmospheric, narrow platforms & hazards)
+  // ------------------------------------------------------------------------
+  const LEVEL_03 = Object.freeze({
+    id: "LEVEL_03_ECHOES_OF_DANGER",
+    name: "ECHOES OF DANGER",
+    theme: "abyss",
+    timeLimit: 90,
+    spawnHint: Object.freeze({ x: 54, y: 480 }),
+    goalHint: Object.freeze({ x: 108, y: 165 }),
+    exitDoor: Object.freeze({ x: 90, y: 111, w: 36, h: 54 }),
+    platforms: Object.freeze([
+      Object.freeze({ id: "l3-ground-left", x: 0, y: 480, w: 150, h: 60, kind: "ground" }),
+      Object.freeze({ id: "l3-ground-mid", x: 420, y: 480, w: 120, h: 60, kind: "ground" }),
+      Object.freeze({ id: "l3-ground-right", x: 810, y: 480, w: 150, h: 60, kind: "ground" }),
+      Object.freeze({ id: "l3-narrow-1", x: 210, y: 405, w: 84, h: 21, kind: "floating", vines: [24] }),
+      Object.freeze({ id: "l3-narrow-2", x: 600, y: 405, w: 84, h: 21, kind: "floating", vines: [48] }),
+      Object.freeze({ id: "l3-elev-1", x: 360, y: 330, w: 84, h: 21, kind: "floating", vines: [18] }),
+      Object.freeze({ id: "l3-elev-2", x: 540, y: 330, w: 84, h: 21, kind: "floating", vines: [54] }),
+      Object.freeze({ id: "l3-elev-3", x: 720, y: 255, w: 90, h: 21, kind: "floating", vines: [30] }),
+      Object.freeze({ id: "l3-elev-4", x: 450, y: 195, w: 96, h: 21, kind: "floating", vines: [42] }),
+      Object.freeze({ id: "l3-summit", x: 60, y: 165, w: 132, h: 27, kind: "summit" }),
+    ]),
+    movingPlatforms: Object.freeze([]),
+    shiftingPlatforms: Object.freeze([
+      Object.freeze({
+        id: "l3-shift-1",
+        linkedInteractableId: "plate-3a",
+        baseX: 255,
+        baseY: 255,
+        targetX: 255,
+        targetY: 180,
+        w: 96,
+        h: 18,
+        speed: 190,
+        kind: "shifting",
+      }),
+    ]),
+    designatedPlatforms: Object.freeze([]),
+    waterBasins: Object.freeze([]),
+    hazards: Object.freeze([
+      Object.freeze({ id: "l3-haz-1", x: 150, y: 516, w: 270, h: 24 }),
+      Object.freeze({ id: "l3-haz-2", x: 540, y: 516, w: 270, h: 24 }),
+      Object.freeze({ id: "l3-haz-3", x: 558, y: 318, w: 30, h: 12 }),
+    ]),
+    interactables: Object.freeze([
+      Object.freeze({
+        id: "plate-3a",
+        kind: "pressure_plate",
+        x: 459,
+        y: 474,
+        w: 42,
+        h: 6,
+        linkedPlatformId: "l3-shift-1",
+      }),
+      Object.freeze({
+        id: "switch-3b",
+        kind: "switch",
+        x: 753,
+        y: 234,
+        w: 21,
+        h: 21,
+        linkedPlatformId: "l3-shift-1",
+        holdDuration: 5.0,
+      }),
+    ]),
+    decorations: Object.freeze({
+      trees: Object.freeze([]),
+      bushes: Object.freeze([]),
+      flowers: Object.freeze([]),
+      mushrooms: Object.freeze([
+        { x: 96, y: 480 },
+        { x: 864, y: 480 },
+      ]),
+      signposts: Object.freeze([]),
+      crates: Object.freeze([]),
+      ruinPillars: Object.freeze([
+        { x: 24, y: 480, h: 42 },
+        { x: 900, y: 480, h: 42 },
+      ]),
+      tufts: Object.freeze([]),
+    }),
+  });
+
+  // ------------------------------------------------------------------------
   // 4. REUSABLE COLLISION SYSTEM & FUTURE PHASE PLACEHOLDERS
   // ------------------------------------------------------------------------
   const Collision = {
@@ -601,7 +685,7 @@
 
   function loadLevel(num) {
     WorldManager.currentLevelNumber = num;
-    WorldManager.currentLevel = num === 2 ? LEVEL_02 : LEVEL_01;
+    WorldManager.currentLevel = num === 3 ? LEVEL_03 : num === 2 ? LEVEL_02 : LEVEL_01;
     WorldManager.player = createPlayer(WorldManager.currentLevel.spawnHint);
     WorldManager.clones.length = 0;
     MovementRecorder.reset();
@@ -838,6 +922,21 @@
       player.y = 0;
       if (player.vy < 0) {
         player.vy = 0;
+      }
+    }
+
+    // Check hazards (respawn at spawnHint on touch)
+    const hazards = WorldManager.currentLevel.hazards || [];
+    for (const haz of hazards) {
+      if (Collision.rectsOverlap(player, haz)) {
+        player.x = WorldManager.currentLevel.spawnHint.x;
+        player.y = WorldManager.currentLevel.spawnHint.y - player.h;
+        player.vx = 0;
+        player.vy = 0;
+        player.coyoteTimer = 0;
+        player.jumpBufferTimer = 0;
+        MovementRecorder.reset();
+        break;
       }
     }
 
@@ -1124,10 +1223,13 @@
   // ------------------------------------------------------------------------
   function renderSky(ctx) {
     const { canvasWidth: w, canvasHeight: h, palette } = CONFIG;
-    const isTwilight = WorldManager.currentLevel.theme === "twilight";
-    const bands = isTwilight
-      ? ["#2a1447", "#482163", "#733273", "#a8466a", "#d66b51", "#f09c56", "#fcc977"]
-      : palette.skyBands;
+    const theme = WorldManager.currentLevel.theme;
+    const bands =
+      theme === "abyss"
+        ? ["#050811", "#090e1d", "#0f172a", "#172036", "#1e293b", "#27344d", "#334155"]
+        : theme === "twilight"
+          ? ["#2a1447", "#482163", "#733273", "#a8466a", "#d66b51", "#f09c56", "#fcc977"]
+          : palette.skyBands;
     const bandHeights = [72, 72, 78, 84, 78, 78, h - 462];
 
     let curY = 0;
@@ -1258,6 +1360,18 @@
   // ------------------------------------------------------------------------
   // 10. WATER & PLATFORM RENDERERS
   // ------------------------------------------------------------------------
+  function renderHazards(ctx) {
+    const hazards = WorldManager.currentLevel.hazards || [];
+    const pulse = Math.sin(engine.elapsedTime * 8) > 0;
+    for (const haz of hazards) {
+      pxRect(ctx, haz.x, haz.y, haz.w, haz.h, "#4c0519");
+      pxRect(ctx, haz.x, haz.y + PX, haz.w, haz.h - PX, pulse ? "#e11d48" : "#be123c");
+      for (let sx = haz.x; sx < haz.x + haz.w - PX; sx += PX * 4) {
+        pxRect(ctx, sx + PX, haz.y - PX, PX * 2, PX, "#fda4af");
+      }
+    }
+  }
+
   function renderWaterBasins(ctx) {
     const { palette } = CONFIG;
     const waveShift = Math.floor(engine.elapsedTime * 3) % 2;
@@ -2072,6 +2186,7 @@
     renderBirds(ctx);
     renderBackgroundScenery(ctx);
     renderWaterBasins(ctx);
+    renderHazards(ctx);
     renderPlatforms(ctx);
     renderInteractables(ctx);
     renderDecorations(ctx);
@@ -2171,8 +2286,7 @@
         if (WorldManager.currentLevelNumber === 1) {
           loadLevel(2);
         } else if (WorldManager.currentLevelNumber === 2) {
-          WorldManager.level3Unlocked = true;
-          WorldManager.currentLevelNumber = 3;
+          loadLevel(3);
         }
       }
     });
