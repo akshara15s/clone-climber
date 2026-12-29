@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 28",
-    subtitle: "MENU, PAUSE & AUDIO READY",
+    phase: "PHASE 29",
+    subtitle: "FINAL POLISH, PARTICLES & TRANSITIONS",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -980,7 +980,24 @@
     }));
   }
 
+  function spawnFxBurst(x, y, color, count = 8) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 40 + Math.random() * 70;
+      engine.fxParticles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - 30,
+        life: 0.35 + Math.random() * 0.2,
+        maxLife: 0.55,
+        color,
+      });
+    }
+  }
+
   function loadLevel(num) {
+    engine.transitionAlpha = 0.85;
     WorldManager.currentLevelNumber = num;
     WorldManager.currentLevel =
       num === 4 ? LEVEL_04 : num === 3 ? LEVEL_03 : num === 2 ? LEVEL_02 : LEVEL_01;
@@ -1057,6 +1074,8 @@
     clouds: [],
     birds: [],
     particles: [],
+    fxParticles: [],
+    transitionAlpha: 0,
   };
 
   // ------------------------------------------------------------------------
@@ -1198,6 +1217,7 @@
       player.jumpBufferTimer = 0;
       jumpStarted = true;
       AudioSystem.playJump();
+      spawnFxBurst(player.x + player.w * 0.5, player.y + player.h, "#bae6fd", 6);
     }
 
     // Variable jump height when jump key is released early
@@ -1281,6 +1301,7 @@
       const sequence = MovementRecorder.createReplaySequence();
       if (sequence.frameCount > 0) {
         AudioSystem.playClone();
+        spawnFxBurst(player.x + player.w * 0.5, player.y + player.h * 0.5, "#38bdf8", 10);
         const first = sequence.frames[0];
         WorldManager.clones.push({
           x: first.x,
@@ -1551,6 +1572,17 @@
 
   function update(dt) {
     engine.elapsedTime += dt;
+    if (engine.transitionAlpha > 0) {
+      engine.transitionAlpha = Math.max(0, engine.transitionAlpha - dt * 2.2);
+    }
+    for (let i = engine.fxParticles.length - 1; i >= 0; i -= 1) {
+      const fp = engine.fxParticles[i];
+      fp.x += fp.vx * dt;
+      fp.y += fp.vy * dt;
+      fp.vy += 260 * dt;
+      fp.life -= dt;
+      if (fp.life <= 0) engine.fxParticles.splice(i, 1);
+    }
     InputManager.update();
 
     if (InputManager.pausePressedThisFrame) {
@@ -2743,10 +2775,20 @@
     renderClones(ctx);
     renderPlayer(ctx);
     renderAmbientParticles(ctx);
+    for (const fp of engine.fxParticles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, fp.life / fp.maxLife);
+      pxRect(ctx, fp.x, fp.y, PX, PX, fp.color);
+      ctx.restore();
+    }
     renderTitleBanner(ctx);
     renderTutorialPrompts(ctx);
     renderObjectivesPanel(ctx);
     renderGameplayHUD(ctx);
+    if (engine.transitionAlpha > 0) {
+      ctx.fillStyle = `rgba(10, 16, 28, ${engine.transitionAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, CONFIG.canvasWidth, CONFIG.canvasHeight);
+    }
   }
 
   // ------------------------------------------------------------------------
