@@ -21,8 +21,8 @@
   const CONFIG = Object.freeze({
     title: "CLONE CLIMBER",
     code: "G0034",
-    phase: "PHASE 06",
-    subtitle: "MOVEMENT RECORDER READY",
+    phase: "PHASE 07",
+    subtitle: "CLONE ECHO SYSTEM READY",
     canvasWidth: 960,
     canvasHeight: 540,
     pixelScale: PX,
@@ -344,6 +344,8 @@
     keys: new Set(),
     jumpPressedThisFrame: false,
     _jumpWasDown: false,
+    clonePressedThisFrame: false,
+    _cloneWasDown: false,
     init() {
       const blocked = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
       window.addEventListener("keydown", (e) => {
@@ -359,12 +361,18 @@
         this.keys.clear();
         this._jumpWasDown = false;
         this.jumpPressedThisFrame = false;
+        this._cloneWasDown = false;
+        this.clonePressedThisFrame = false;
       });
     },
     update() {
       const jumpDown = this.isJump();
       this.jumpPressedThisFrame = jumpDown && !this._jumpWasDown;
       this._jumpWasDown = jumpDown;
+
+      const cloneDown = this.isClone();
+      this.clonePressedThisFrame = cloneDown && !this._cloneWasDown;
+      this._cloneWasDown = cloneDown;
     },
     isLeft() {
       return this.keys.has("ArrowLeft") || this.keys.has("KeyA");
@@ -374,6 +382,9 @@
     },
     isJump() {
       return this.keys.has("Space") || this.keys.has("ArrowUp") || this.keys.has("KeyW");
+    },
+    isClone() {
+      return this.keys.has("KeyC");
     },
   };
 
@@ -640,6 +651,59 @@
 
     // Record frame into rolling 4-second movement buffer
     MovementRecorder.recordFrame(player, engine.elapsedTime, jumpStarted);
+
+    // Spawn temporary clone on C press (only one active clone at a time)
+    if (InputManager.clonePressedThisFrame && WorldManager.clones.length === 0) {
+      const sequence = MovementRecorder.createReplaySequence();
+      if (sequence.frameCount > 0) {
+        const first = sequence.frames[0];
+        WorldManager.clones.push({
+          x: first.x,
+          y: first.y,
+          w: PLAYER_CONFIG.width,
+          h: PLAYER_CONFIG.height,
+          vx: first.vx,
+          vy: first.vy,
+          facing: first.facing,
+          onGround: first.onGround,
+          animState: first.animState,
+          animTimer: 0,
+          elapsed: 0,
+          frameIndex: 0,
+          sequence,
+        });
+      }
+    }
+  }
+
+  function updateClones(dt) {
+    if (WorldManager.clones.length === 0) return;
+
+    const clone = WorldManager.clones[0];
+    clone.elapsed += dt;
+    clone.animTimer += dt;
+
+    if (clone.elapsed >= clone.sequence.duration) {
+      WorldManager.clones.length = 0;
+      return;
+    }
+
+    const frames = clone.sequence.frames;
+    while (
+      clone.frameIndex + 1 < frames.length &&
+      frames[clone.frameIndex + 1].t <= clone.elapsed
+    ) {
+      clone.frameIndex += 1;
+    }
+
+    const frame = frames[clone.frameIndex];
+    clone.x = frame.x;
+    clone.y = frame.y;
+    clone.vx = frame.vx;
+    clone.vy = frame.vy;
+    clone.facing = frame.facing;
+    clone.onGround = frame.onGround;
+    clone.animState = frame.animState;
   }
 
   function update(dt) {
@@ -668,6 +732,7 @@
     }
 
     updatePlayer(dt);
+    updateClones(dt);
   }
 
   // ------------------------------------------------------------------------
@@ -1166,12 +1231,70 @@
     pxRect(ctx, w - 123, 19, 6, 6, "#ff4d6d");
     drawPixelText(ctx, `REC ${recSec}s`, w - 66, 23, 11, palette.uiText, "#0f172a");
 
+    if (WorldManager.clones.length > 0) {
+      const rem = Math.max(0, WorldManager.clones[0].sequence.duration - WorldManager.clones[0].elapsed).toFixed(1);
+      pxRect(ctx, w - 132, 39, 120, 21, palette.uiBg);
+      pxRect(ctx, w - 123, 46, 6, 6, "#38bdf8");
+      drawPixelText(ctx, `CLONE ${rem}s`, w - 66, 50, 11, "#7dd3fc", "#0f172a");
+    }
+
     const label = `${w}x${h}  FPS ${engine.fps}`;
     pxRect(ctx, w - 144, h - 27, 132, 18, palette.uiBg);
     drawPixelText(ctx, label, w - 78, h - 18, 10, palette.uiSub, "#0f172a");
 
     pxRect(ctx, 12, h - 27, 150, 18, palette.uiBg);
     drawPixelText(ctx, LEVEL_01.name, 87, h - 18, 10, palette.uiText, "#0f172a");
+  }
+
+  function renderClones(ctx) {
+    if (WorldManager.clones.length === 0) return;
+
+    const clone = WorldManager.clones[0];
+    const x = Math.round(clone.x);
+    const y = Math.round(clone.y);
+    const f = clone.facing;
+    const t = clone.animTimer;
+
+    const isIdle = clone.animState === "idle";
+    const isWalk = clone.animState === "walk";
+    const isJump = clone.animState === "jump";
+
+    const bobY = isIdle && Math.sin(t * 4) > 0.3 ? PX : 0;
+    const walkFrame = isWalk ? Math.floor(t * 10) % 4 : 0;
+    const leftLegY = isWalk ? (walkFrame === 1 ? -PX : walkFrame === 3 ? PX : 0) : isJump ? -PX : 0;
+    const rightLegY = isWalk ? (walkFrame === 3 ? -PX : walkFrame === 1 ? PX : 0) : isJump ? (clone.vy < 0 ? -PX : PX) : 0;
+    const scarfLift = isJump ? (clone.vy < 0 ? PX : -PX) : isWalk && walkFrame % 2 === 1 ? -PX : 0;
+
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+
+    // Translucent cyan-teal holographic silhouette
+    pxRect(ctx, x + PX, y + bobY, clone.w - PX * 2, clone.h - PX - bobY, "#0f2942");
+    pxRect(ctx, x, y + PX + bobY, clone.w, clone.h - PX * 3 - bobY, "#0f2942");
+
+    // Scarf tail
+    const scarfX = f === 1 ? x - PX * 2 : x + clone.w;
+    pxRect(ctx, scarfX, y + PX * 4 + bobY + scarfLift, PX * 2, PX * 2, "#2dd4bf");
+    pxRect(ctx, scarfX + (f === 1 ? -PX : PX), y + PX * 5 + bobY + scarfLift, PX, PX, "#99f6e4");
+
+    // Helmet
+    pxRect(ctx, x + PX * 2, y + PX + bobY, PX * 4, PX * 4, "#bae6fd");
+    pxRect(ctx, x + PX * 2, y + PX * 4 + bobY, PX * 4, PX, "#7dd3fc");
+
+    // Visor
+    const visorX = f === 1 ? x + PX * 4 : x + PX * 2;
+    pxRect(ctx, visorX, y + PX * 2 + bobY, PX * 2, PX * 2, "#ffffff");
+
+    // Scarf collar & body
+    pxRect(ctx, x + PX * 2, y + PX * 5 + bobY, PX * 4, PX, "#2dd4bf");
+    pxRect(ctx, x + PX * 2, y + PX * 6 + bobY, PX * 4, PX * 2, "#0284c7");
+    pxRect(ctx, f === 1 ? x + PX * 4 : x + PX * 2, y + PX * 6 + bobY, PX * 2, PX, "#38bdf8");
+
+    // Boots
+    pxRect(ctx, x + PX * 2, y + PX * 8 + leftLegY, PX * 2, PX * 2, "#0c4a6e");
+    pxRect(ctx, x + PX * 4, y + PX * 8 + rightLegY, PX * 2, PX * 2, "#0369a1");
+
+    ctx.restore();
   }
 
   function renderPlayer(ctx) {
@@ -1243,6 +1366,7 @@
     renderWaterBasins(ctx);
     renderPlatforms(ctx);
     renderDecorations(ctx);
+    renderClones(ctx);
     renderPlayer(ctx);
     renderAmbientParticles(ctx);
     renderTitleBanner(ctx);
